@@ -335,6 +335,11 @@ Vendor/lib/libmruby.a                        prism コンパイラ + mruby VM。
   返します。他のexampleはすべてこちらです。各`vm_call`はmrubyのtask内で
   dispatchされるため、RubyコードはVM自身のイベントキューでblockできます。VMに
   触れるのは生存期間を通じて単一のownerスレッドだけです。
+- `vm_call`は自分のtaskが済んだ時点で戻ります。Rubyが`Task.new`で始めたtaskは、
+  呼び出しの後も生き続けます。`vm_pump`は、そうしたtaskを呼び出しの合間に進めます。
+  1回の呼び出しで、readyなtaskを数time slice分回し、schedulerの時計を1つ進め、
+  生きているtaskが残っていれば1、無ければ0を返します。taskを始めるアプリは、VMの
+  ownerスレッドから数msごとに`vm_pump`を呼びます。
 
 `bridge/task_hal_ios.c`はiOSとwatchOS向けのmruby task scheduler HALです。この
 2つには使えるSIGALRMタイマーが無いのでpollingで代替します。Rubyの`sleep_ms`が

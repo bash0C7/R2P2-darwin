@@ -16,10 +16,11 @@ char *repl_eval(const char *src);
  * stdout+stderr as a malloc'd string the caller must free() (NULL on setup
  * failure). The dispatch runs inside a mruby-task task (like boot), so the
  * called method may block on Task::Queue#pop (picoruby-ble's event wait).
- * vm_close tears the VM down. All three MUST be called from one
+ * vm_close tears the VM down. All four MUST be called from one
  * thread. */
 void *vm_open(const char *boot_src);
 char *vm_call(void *vm, const char *method, const char *arg);
+int   vm_pump(void *vm);
 void  vm_close(void *vm);
 
 #endif /* PICORUBY_BRIDGE_H */

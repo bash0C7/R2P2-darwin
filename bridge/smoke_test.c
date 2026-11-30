@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "picoruby_bridge.h"
 
 static int check(const char *label, const char *src, const char *needle) {
@@ -62,6 +63,45 @@ static int test_vm_call_undefined_app(void) {
   return bad;
 }
 
+static long now_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+}
+
+static int expect_output(void *vm, const char *method, const char *label, const char *needle) {
+  char *out = vm_call(vm, method, "");
+  int bad = (out == NULL) || (strstr(out, needle) == NULL);
+  printf("%s %s: %s -> %s\n", bad ? "FAIL" : "PASS", label, method, out ? out : "(null)");
+  if (bad) printf("  (expected to contain: %s)\n", needle);
+  free(out);
+  return bad;
+}
+
+static int test_task_outlives_call(void) {
+  const char *boot =
+    "class Demo\n"
+    "  def start(a); @t = Task.new { sleep_ms 300; :slept }; print \"started\"; end\n"
+    "  def check(a); print \"status:#{@t.status} value:#{@t.value}\"; end\n"
+    "end\n"
+    "App = Demo.new\n";
+  void *vm = vm_open(boot);
+  if (!vm) { printf("FAIL outlives_call: vm_open returned NULL\n"); return 1; }
+  long t0 = now_ms();
+  char *out = vm_call(vm, "start", "");
+  long took = now_ms() - t0;
+  int bad = (out == NULL) || (strstr(out, "started") == NULL) || took >= 200;
+  printf("%s outlives_call: start returned after %ld ms -> %s\n", bad ? "FAIL" : "PASS", took, out ? out : "(null)");
+  if (bad) printf("  (expected to return before the 300 ms task finishes)\n");
+  free(out);
+  bad |= expect_output(vm, "check", "outlives_call", "status:WAITING");
+  long until = now_ms() + 600;
+  while (now_ms() < until) vm_pump(vm);
+  bad |= expect_output(vm, "check", "pump_finishes", "status:DORMANT value:slept");
+  vm_close(vm);
+  return bad;
+}
+
 static int test_persistent_vm(void) {
   const char *boot =
     "class Demo\n"
@@ -86,6 +126,7 @@ int main(void) {
   fails += test_persistent_vm();
   fails += test_vm_call_blocking_pop();
   fails += test_vm_call_undefined_app();
+  fails += test_task_outlives_call();
   if (fails) { printf("\n%d failure(s)\n", fails); return 1; }
   printf("\nall passed\n");
   return 0;
