@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <time.h>
 
 #if !defined(PICORB_PLATFORM_POSIX)
 #define PICORB_PLATFORM_POSIX 1
@@ -37,9 +38,19 @@ static void print_diagnostics(mrc_ccontext *cc) {
   }
 }
 
+static mrb_bool task_done(mrb_state *mrb, mrb_value task) {
+  return mrb_symbol(mrb_task_status(mrb, task)) == mrb_intern_lit(mrb, "DORMANT");
+}
+
+static void run_until_done(mrb_state *mrb, mrb_value task) {
+  while (!task_done(mrb, task)) {
+    if (mrb_nil_p(mrb_task_run_once(mrb))) mrb_hal_task_idle_cpu(mrb);
+  }
+}
+
 /* Run a compiled irep as a task and surface any uncaught exception as a
  * printed backtrace on stderr instead of crashing. */
-static void run_irep(mrb_state *mrb, mrc_ccontext *cc, mrc_irep *irep) {
+static void run_irep(mrb_state *mrb, mrc_ccontext *cc, mrc_irep *irep, mrb_bool persistent) {
   mrb_value name = mrb_str_new_cstr(mrb, "main");
   mrb_value task = mrc_create_task(cc, irep, name, mrb_nil_value(),
                                    mrb_obj_value(mrb->top_self));
@@ -48,7 +59,11 @@ static void run_irep(mrb_state *mrb, mrc_ccontext *cc, mrc_irep *irep) {
    * can be retrieved afterwards. */
   int ai = mrb_gc_arena_save(mrb);
   mrb_gc_protect(mrb, task);
-  mrb_task_run(mrb);
+  if (persistent) {
+    run_until_done(mrb, task);
+  } else {
+    mrb_task_run(mrb);
+  }
   /* The task scheduler captures exceptions as the task result rather than
    * setting mrb->exc. Use mrb_exception_p (type check only, no alloc) to
    * avoid crashing inside mrb_obj_is_kind_of. */
@@ -97,7 +112,7 @@ char *repl_eval(const char *src) {
     if (irep == NULL) {
       print_diagnostics(cc);
     } else {
-      run_irep(mrb, cc, irep);
+      run_irep(mrb, cc, irep, FALSE);
     }
     mrc_ccontext_free(cc);
     /* Workaround: skip mrb_close; free(heap) below reclaims the whole estalloc
@@ -148,7 +163,7 @@ void *vm_open(const char *boot_src) {
     free(heap);
     return NULL;
   }
-  run_irep(mrb, cc, irep);
+  run_irep(mrb, cc, irep, TRUE);
   mrc_ccontext_free(cc);
   vm_handle *h = (vm_handle *)malloc(sizeof(vm_handle));
   if (h == NULL) { mrb_close(mrb); global_mrb = NULL; free(heap); return NULL; }
@@ -215,7 +230,7 @@ char *vm_call(void *vm, const char *method, const char *arg) {
       if (mrb_nil_p(task)) {
         fprintf(stderr, "vm_call: mrc_create_task failed\n");
       } else {
-        mrb_task_run(mrb);
+        run_until_done(mrb, task);
         /* The scheduler captures an uncaught exception as the task result
          * (execute_task_vm's exception_as_result), so mrb->exc stays clear;
          * report it the same way run_irep does. */
@@ -246,6 +261,32 @@ char *vm_call(void *vm, const char *method, const char *arg) {
   if (buf) { size_t got = fread(buf, 1, (size_t)n, cap); buf[got] = '\0'; }
   fclose(cap);
   return buf;
+}
+
+#define PUMP_SLICES 16
+#define PUMP_BUDGET_US 8000
+
+static uint64_t now_us(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000000ULL + (uint64_t)t.tv_nsec / 1000ULL;
+}
+
+int vm_pump(void *vm) {
+  vm_handle *h = (vm_handle *)vm;
+  mrb_state *mrb = h->mrb;
+  global_mrb = mrb;
+  int ai = mrb_gc_arena_save(mrb);
+  uint64_t start = now_us();
+  int alive = 1;
+  while (1) {
+    for (int i = 0; i < PUMP_SLICES && q_ready_; i++) mrb_task_run_once(mrb);
+    if (!q_ready_ && !q_waiting_ && !q_suspended_) { alive = 0; break; }
+    if (now_us() - start >= PUMP_BUDGET_US) break;
+    if (!q_ready_) mrb_hal_task_idle_cpu(mrb);
+  }
+  mrb_gc_arena_restore(mrb, ai);
+  return alive;
 }
 
 void vm_close(void *vm) {
