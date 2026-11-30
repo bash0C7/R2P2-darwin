@@ -358,10 +358,9 @@ The bridge exposes two shapes, and an example uses one or the other:
   VM for its whole lifetime.
 - `vm_call` returns as soon as its own task is done. A task that Ruby started
   with `Task.new` keeps living after the call. `vm_pump` runs such tasks between
-  calls: each call runs the ready tasks for a few time slices, advances the
-  scheduler clock once, and returns 1 while any task is still alive, 0 when none
-  is. An app that starts tasks calls `vm_pump` on the VM's owner thread every few
-  milliseconds.
+  calls for up to 8 ms, letting the scheduler clock advance while they wait, and
+  returns 1 while any task is still alive, 0 when none is. An app that starts
+  tasks calls `vm_pump` on the VM's owner thread every few milliseconds.
 
 `bridge/task_hal_ios.c` supplies the mruby task-scheduler HAL for iOS and
 watchOS, which have no usable SIGALRM timer — it polls instead. That is what

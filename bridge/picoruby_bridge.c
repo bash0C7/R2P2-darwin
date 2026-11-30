@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <time.h>
 
 #if !defined(PICORB_PLATFORM_POSIX)
 #define PICORB_PLATFORM_POSIX 1
@@ -263,17 +264,29 @@ char *vm_call(void *vm, const char *method, const char *arg) {
 }
 
 #define PUMP_SLICES 16
+#define PUMP_BUDGET_US 8000
+
+static uint64_t now_us(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000000ULL + (uint64_t)t.tv_nsec / 1000ULL;
+}
 
 int vm_pump(void *vm) {
   vm_handle *h = (vm_handle *)vm;
   mrb_state *mrb = h->mrb;
   global_mrb = mrb;
   int ai = mrb_gc_arena_save(mrb);
-  for (int i = 0; i < PUMP_SLICES && q_ready_; i++) mrb_task_run_once(mrb);
+  uint64_t start = now_us();
+  int alive = 1;
+  while (1) {
+    for (int i = 0; i < PUMP_SLICES && q_ready_; i++) mrb_task_run_once(mrb);
+    if (!q_ready_ && !q_waiting_ && !q_suspended_) { alive = 0; break; }
+    if (now_us() - start >= PUMP_BUDGET_US) break;
+    if (!q_ready_) mrb_hal_task_idle_cpu(mrb);
+  }
   mrb_gc_arena_restore(mrb, ai);
-  if (!q_ready_ && !q_waiting_ && !q_suspended_) return 0;
-  mrb_hal_task_idle_cpu(mrb);
-  return 1;
+  return alive;
 }
 
 void vm_close(void *vm) {

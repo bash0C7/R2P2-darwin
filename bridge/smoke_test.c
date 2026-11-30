@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include "picoruby_bridge.h"
 
 static int check(const char *label, const char *src, const char *needle) {
@@ -96,7 +97,7 @@ static int test_task_outlives_call(void) {
   free(out);
   bad |= expect_output(vm, "check", "outlives_call", "status:WAITING");
   long until = now_ms() + 600;
-  while (now_ms() < until) vm_pump(vm);
+  while (now_ms() < until && vm_pump(vm)) usleep(10000);
   bad |= expect_output(vm, "check", "pump_finishes", "status:DORMANT value:slept");
   vm_close(vm);
   return bad;
