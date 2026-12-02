@@ -452,8 +452,8 @@ MRUBY_CONFIG=$(cd ../.. && pwd)/build_config/r2p2-picoruby-ios-rng-sim.rb \
 
 | | 検証したバージョン |
 |---|---|
-| macOS | 26.5 |
-| Xcode | 26.5 (17F42) |
+| macOS | 27.2 |
+| Xcode | 27.2 (27B52) |
 | Ruby | 4.0.5 |
 
 実機ビルドは物理iPhone（`arm64`）とApple Watch（`arm64_32`）に対して、無料の

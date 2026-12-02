@@ -476,8 +476,8 @@ MRUBY_CONFIG=$(cd ../.. && pwd)/build_config/r2p2-picoruby-ios-rng-sim.rb \
 
 | | Verified with |
 |---|---|
-| macOS | 26.5 |
-| Xcode | 26.5 (17F42) |
+| macOS | 27.2 |
+| Xcode | 27.2 (27B52) |
 | Ruby | 4.0.5 |
 
 Device builds have been exercised against a physical iPhone (`arm64`) and an
