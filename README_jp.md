@@ -52,6 +52,8 @@ exampleです。Apple Developerアカウントも署名も要りません。
 起動します。アプリに`puts "hello #{1 + 2}"`と打ってRunを押すと`hello 3`が
 出ます。コンパイルも実行もアプリ内のPicoRubyがやっています。
 
+初回は、repl exampleの[ネイティブカーネル](#ホットなメソッドを事前コンパイルする)をコンパイルするspinelとsuppifyも
+`build/aot`へcloneしてビルドします。
 初回はサブモジュール込みでpicorubyをcloneするため約1.2GB、ビルド出力を
 含めると作業ツリーは約3GBになります。Rakefileを動かすのは環境にあるRuby 2.7
 以上なら何でも構いません（rbenv / asdf / システム）。`.ruby-version`は

@@ -52,6 +52,8 @@ for the Simulator SDK, generates the Xcode project, builds the app, and
 launches it. Type `puts "hello #{1 + 2}"` into the app and tap Run: it prints
 `hello 3`, compiled and executed by PicoRuby inside the app.
 
+The first run also clones and builds spinel and suppify under `build/aot`; they
+compile the repl example's [native kernel](#compiling-a-hot-method-ahead-of-time).
 The first run clones picoruby with submodules (~1.2 GB; build output brings the
 working tree to roughly 3 GB). Any ambient Ruby >= 2.7 (rbenv / asdf / system)
 drives the Rakefile; `.ruby-version` pins 4.0.5 for version managers.

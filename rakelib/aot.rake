@@ -63,6 +63,18 @@ def aot_regen_kernel(k, spinel_dir, suppify_dir)
      "#{k[:kernel]}.rb", "-o", k[:kernel], "-t", "picoruby", "-d", "..", chdir: k[:dir]
 end
 
+aot_kernels.each do |k|
+  gem_rake = File.join(File.dirname(k[:dir]), "picoruby-#{k[:kernel]}", "mrbgem.rake")
+  sources  = %w[rb rbs].map { |ext| File.join(k[:dir], "#{k[:kernel]}.#{ext}") }
+  file gem_rake => sources + [AOT_PINS_FILE] do
+    Rake::Task["aot:setup"].invoke
+    aot_regen_kernel(k, File.join(AOT_SCRATCH, "spinel"), File.join(AOT_SCRATCH, "suppify"))
+  end
+  %W[ios:#{k[:example]}:lib ios:#{k[:example]}:device:lib].each do |t|
+    Rake::Task[t].enhance([gem_rake])
+  end
+end
+
 namespace :aot do
   desc "Print the pinned spinel/suppify commits (.github/aot-pins.yml)"
   task :pins do
