@@ -5,8 +5,8 @@
 # run. Toolchain is host-appropriate (plain MRuby::Build, no -arch/-isysroot).
 # Defines and port chain mirror the iOS configs (PICORB_PLATFORM_POSIX +
 # PICORB_PLATFORM_DARWIN, conf.ports :darwin, :posix), so the host build
-# compiles the same ports/darwin sources the cross-builds do: the smoke test
-# exercises ports/darwin/machine.c on the host. Device-SDK-only breakage
+# compiles the same hal-machine-darwin sources the cross-builds do: the smoke
+# test exercises them on the host. Device-SDK-only breakage
 # (APIs the iOS/watchOS SDKs forbid) is what `rake ios:<name>:device:check`
 # and `rake watchos:led:device:check` catch.
 MRuby::Build.new("host") do |conf|
@@ -31,6 +31,7 @@ MRuby::Build.new("host") do |conf|
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
 end
