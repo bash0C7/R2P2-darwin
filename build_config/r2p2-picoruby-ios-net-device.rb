@@ -2,9 +2,7 @@
 # full-REPL posix?=true VM PLUS picoruby-net-http on picoruby-socket.
 #
 # Device counterpart of r2p2-picoruby-ios-net-sim.rb; see that file for the full
-# rationale: iOS-IS-POSIX, the darwin port-chain (conf.ports :darwin, :posix) that
-# selects picoruby-socket's darwin port (BSD sockets + mbedTLS, no OpenSSL) and
-# gives mbedtls/rng their SecRandomCopyBytes entropy ports.
+# rationale.
 
 sdk_path = `xcrun --sdk iphoneos --show-sdk-path`.strip
 clang    = `xcrun --sdk iphoneos --find clang`.strip
@@ -49,10 +47,11 @@ MRuby::CrossBuild.new("ios-net-device") do |conf|
   conf.gembox "stdlib"
   conf.gembox "shell"
 
-  # picoruby-net-http -> picoruby-socket (darwin port: mbedTLS) + picoruby-uri.
+  # picoruby-net-http -> picoruby-socket + picoruby-uri.
   # See the sim config for the full explanation.
   conf.gem core: "picoruby-net-http"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-socket-darwin", __dir__)
 
-  # rng/mbedtls darwin ports use SecRandomCopyBytes.
   conf.linker.flags << "-framework" << "Security"
 end
