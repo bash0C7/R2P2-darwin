@@ -5,7 +5,7 @@
 # Swift-bytes -> decoder.
 #
 #   build/host/bin/picoruby \
-#     mrbgems/picoruby-ble/ports/darwin/test/decoder_contract_test.rb
+#     mrbgems/hal-ble-darwin/test/decoder_contract_test.rb
 
 require "picotest"
 

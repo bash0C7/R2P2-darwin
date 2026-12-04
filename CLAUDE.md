@@ -9,21 +9,11 @@ source of truth。**このファイルにはREADMEに書いていないことだ
 | 対象 | 置き場所 |
 |---|---|
 | build_config / bridge / exampleアプリ / example専用gem | 本repo |
-| gemの `ports/darwin/`、`darwin?` 述語、port loader | fork `bash0C7/picoruby` の `port-darwin` |
+| upstream gemのApple向けport | 本repoの `mrbgems/hal-<short>-darwin` |
 
 - `vendor/picoruby` は生成物。**commitしない。** 本repoからupstreamへのpush / PRもしない
-- forkの編集はclone `~/dev/src/github.com/bash0C7/picoruby` で `port-darwin` のworktreeを切って行い、
-  `port-darwin` へ直接commitする（topic branchを作らない）。pushはuser承認
-- 未pushのfork commitを検証に流し込む:
-
-  ```bash
-  PICORUBY_REPO=/Users/bash/dev/src/github.com/bash0C7/picoruby PICORUBY_REF=port-darwin rake refresh
-  ```
-
-- `port-darwin` はupstream masterに対してbehind 0を保つ。upstreamの変更でbuildが壊れたら、
-  古いSHAにpinして逃げず、本repo（build_config / bridge / project.yml）とforkのportを
-  upstreamに合わせて直す。影響範囲の大きさは回避の理由にならない
-- fork側でdarwin portを複数branchに分けたら、push前に `PICORUBY_REF` が指すbranchへ統合する
+- upstreamの変更でbuildが壊れたら、古いSHAにpinして逃げず、本repo（build_config / bridge /
+  project.yml / hal gem）をupstreamに合わせて直す。影響範囲の大きさは回避の理由にならない
 
 ## 壊しやすい不変条件
 
@@ -32,11 +22,19 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   丸ごと未ロードになり `BLE.new` が `wrong number of arguments` で落ちる
 - **example固有のgemはexample専用build_configに置く。** 共有baseに足すと、そのgemを使わない
   exampleのapp linkが未解決シンボルで壊れる
-- **`ports/darwin/` は自己完結。** CrossBuildはfirst matchでdarwinだけをcompileするので、
-  posix portが提供するsymbolを全部自前で持つ
+- **`hal-*-darwin` は置き換えるportを丸ごと引き受ける。** mrubyは対象gemのportのobjを全部外すので、
+  posix portが提供するsymbolを全部持ち、portが `include/` で公開するheaderも同じ名前で持つ。
+  upstreamのposix sourceがそのまま動くものは写さず、`mrbgem.rake` からupstreamのpathでcompileする
+  （globで拾い、置き換えるfileだけを外す）
+- **hal gemの `setup_compilers` の上書きは暫定。** picorubyのPOSIX hook（`lib/picoruby/gem.rb`）が、
+  mrubyが外した対象gemの `ports/posix` をlibmrubyに足し直すのを取り除いている。hookが
+  `conf.ports` に従うようになったら消す
+- **picoruby-machineの `hal.h` は `picoruby-machine/include/hal.h` とpathで書く。** `"hal.h"` は
+  include pathで先に来る `picoruby-mruby/include/hal.h` に解決され、picoruby-machineの宣言
+  （`picorb_hal_write` → `mrb_hal_write` の読み替えを含む）が無いままcompileが通る
 - **mruby task HALの6 entry（`mrb_hal_task_init` / `_final` / `_idle_cpu` / `_sleep_us`、
   `mrb_task_enable_irq` / `_disable_irq`）は `bridge/task_hal_ios.c` の所有物。**
-  darwin portの `hal.c` に定義しない — archive内のposix `task_hal.o` が引かれて二重定義になる。
+  `hal-machine-darwin` の `hal.c` に定義しない — archive内のposix `task_hal.o` が引かれて二重定義になる。
   upstreamがentryを足したらbridgeにも足す
 - **define parity。** `examples/*/*/project.yml` の `GCC_PREPROCESSOR_DEFINITIONS`、build_config、
   `Rakefile` のsmoke definesを一致させる。`sizeof(mrb_state)` に効く不一致はbridgeとlibの間の
@@ -44,7 +42,8 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   足すので、手書きの側が追従する。確認は `cd vendor/picoruby && rake -v` のcompile commandから
   `-D` を抽出して突合
 - `picoruby-mruby/mrbgem.rake` を変えたら `build_config/recompile_arm64_32.rb` も追従する
-- gemの `ports/darwin/ext/` はSwift package。darwin portにC sourceを足すときは `ext/` の外へ置く
+- `mrbgems/hal-ble-darwin/ext/` はSwift package（virtual-peripheralのproject.ymlもここを参照する）。
+  C sourceは `src/` に置く
 - **`build/<target>/` のstale化は `stage_libmruby` のstampが防ぐ。** compile ruleは `.c` の
   mtimeしか見ないので、build_configを変えても `rake refresh` でvendor/picorubyを入れ替えても、
   既存 `.o` が新しいsourceより新しければ何も再compileされず、lib taskは成功したと言いながら

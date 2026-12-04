@@ -73,13 +73,10 @@ platform family's build system is the job of a separate *harness* repository:
 | [R2P2-ESP32](https://github.com/picoruby/R2P2-ESP32) | ESP32 family, through ESP-IDF | git submodule at `components/picoruby-esp32/picoruby`, pinned to an upstream commit |
 | **R2P2-darwin** (this repository) | macOS host, iOS, watchOS, through Xcode | `rake setup` clones `PICORUBY_REF` into a gitignored `vendor/picoruby` |
 
-The dependency mechanism differs on purpose. R2P2-ESP32 can pin upstream as a
-submodule because every port it needs (`ports/esp32/`) is already upstream.
-R2P2-darwin cannot: the darwin ports are developed alongside this harness, so
-the checkout is a *fetch of a configurable ref* rather than a pinned submodule,
-and it is gitignored rather than committed. That makes `PICORUBY_REPO` and
-`PICORUBY_REF` first-class knobs here in a way they are not on the ESP32 side,
-and it is why the default ref is a fork — see [Vendor source](#vendor-source).
+The dependency mechanism differs on purpose. R2P2-ESP32 pins upstream as a
+submodule. R2P2-darwin fetches a configurable ref of upstream picoruby into a
+gitignored checkout instead, which makes `PICORUBY_REPO` and `PICORUBY_REF`
+first-class knobs here — see [Vendor source](#vendor-source).
 
 What comes out differs too. A Pico or ESP32 build produces one firmware image,
 and R2P2 is essentially the whole of it. Apple platforms have no such slot: an
@@ -93,30 +90,45 @@ drops you into that shell.
 ### Ports, and where the Apple glue lives
 
 Each picoruby mrbgem keeps its architecture-specific code under
-`mrbgems/<gem>/ports/<arch>/` — `rp2040`, `posix`, `esp32`, `darwin` — behind an
+`mrbgems/<gem>/ports/<arch>/` — `rp2040`, `posix`, `esp32` — behind an
 interface (`include/*.h`) that is identical across every port. A harness selects
 ports; it does not fork the core.
 
-R2P2-darwin therefore holds the MRuby build configs that select the
-Apple-appropriate ports, the C bridge between Swift and the VM, and the example
-apps. Apple-specific glue belongs here; the fetched picoruby tree stays pristine
-and is never committed to.
+R2P2-darwin holds the MRuby build configs that select the Apple-appropriate
+ports, the C bridge between Swift and the VM, the example apps, and the Apple
+ports themselves as mruby HAL provider gems under `mrbgems/`. The fetched
+picoruby tree stays pristine and is never committed to.
+
+mruby replaces a gem's selected port with a gem named `hal-<short>-<name>`,
+where `<short>` is the last `-` segment of the target gem's name. A build config
+loads each provider it needs with
+`conf.gem gemdir: File.expand_path("../mrbgems/<gem>", __dir__)`.
+
+| Provider gem | Replaces the port of | Used by | What it does |
+|---|---|---|---|
+| `hal-machine-darwin` | `picoruby-machine` | iOS, watchOS, and the host build behind `rake smoke` | compiles upstream's `ports/posix/machine.c` with its `gethostuuid()` call renamed (the call is unavailable on iOS and watchOS, so `Machine.unique_id` returns nil there); ships its own `hal.c` without `picorb_hal_init`, because `bridge/task_hal_ios.c` owns the mruby task HAL |
+| `hal-socket-darwin` | `picoruby-socket` | iOS networking | compiles upstream's `ports/posix` socket sources except `ssl_socket.c`; its own `ssl_socket.c` does TLS with mbedTLS, because iOS has no OpenSSL |
+| `hal-ble-darwin` | `picoruby-ble` | BLE configs on iOS and macOS | the CoreBluetooth port; its Swift package is `mrbgems/hal-ble-darwin/ext` |
+| `hal-cyw43-darwin` | `picoruby-cyw43` | BLE configs on iOS and macOS | no-op CYW43 functions, so `CYW43.init` succeeds: `picoruby-ble` depends on `picoruby-cyw43` on every build except ESP32, and Apple platforms have no CYW43 chip |
+
+Every other gem uses upstream's `ports/posix` unchanged (rng, mbedtls, random,
+io-console, env, ...).
 
 ### Darwin is a POSIX platform
 
 iPhone, Apple Watch, and Mac all run Darwin (XNU plus BSD libc), so every build
 config in this repository defines **both** `PICORB_PLATFORM_POSIX` and
-`PICORB_PLATFORM_DARWIN`, and sets `conf.ports :darwin, :posix`.
+`PICORB_PLATFORM_DARWIN`. The iOS and watchOS configs, and the host build behind `rake smoke`, set `conf.ports :darwin, :posix`.
 
 - `PICORB_PLATFORM_POSIX` tells picoruby it has libc, threads, file
   descriptors, and signals. Dropping it to shrink the VM would force the MCU
   port contract (hardware clock, GPIO sleep, littlefs, watchdog) onto a system
   that has none of those problems.
-- `PICORB_PLATFORM_DARWIN` marks the Apple-specific differences: CoreBluetooth
-  instead of BTstack, `SecRandomCopyBytes` instead of `/dev/urandom` (which iOS
-  sandboxes), no controlling TTY.
 - `conf.ports :darwin, :posix` picks a gem's `ports/darwin/` when it has one and
   falls back to `ports/posix/` otherwise, resolved per gem at build time.
+  Upstream gems have no `ports/darwin/` and get `ports/posix/`; the example gems
+  in this repository (`picoruby-iphone-torch`, `picoruby-iphone-motion`,
+  `picoruby-iphone-synth`) select their own `ports/darwin/`.
 
 One consequence shows up in the Ruby you can write. Because
 `PICORB_PLATFORM_POSIX` is set, `picoruby-mruby` brings in `mruby-io` and
@@ -137,13 +149,12 @@ rake clobber   # clean + remove vendor/picoruby
 
 | Variable | Default | Controls |
 |---|---|---|
-| `PICORUBY_REPO` | `https://github.com/bash0C7/picoruby.git` | picoruby source repository |
-| `PICORUBY_REF` | `claude/port-darwin-linear` | ref to fetch — see [Vendor source](#vendor-source) |
+| `PICORUBY_REPO` | `https://github.com/picoruby/picoruby.git` | picoruby source repository |
+| `PICORUBY_REF` | `master` | ref to fetch — see [Vendor source](#vendor-source) |
 | `IOS_MIN` | `17.0` | iOS version-min for the cross-built `libmruby.a` (the example apps themselves target iOS 26 for Liquid Glass) |
 | `SIM_NAME` | `iPhone 16e` | Simulator model `ios:*:run` boots (falls back to the first available iPhone) |
 | `DEVICE_NAME` | unset | substring of the device name (as `xcrun devicectl list devices` prints it) pinning which paired device the `device:` tasks target; needed when several of the same platform are reachable |
 | `WATCHOS_MIN` | `11.0` | watchOS deployment target minimum |
-| `PICORUBY_BLE_GEMDIR` | vendor's `picoruby-ble` | alternate picoruby-ble checkout for the BLE examples |
 | `MRUBY_CONFIG` | `build_config/r2p2-picoruby-darwin.rb` | build config for the `macos:` host tasks |
 
 ## Examples
@@ -155,7 +166,7 @@ compiler inside the app. Each has its own README.
 | Example | rake namespace | What it demonstrates |
 |---|---|---|
 | [ios/repl](examples/ios/repl/README.md) | `ios:repl` (also plain `ios`) | evaluate Ruby typed into the app at runtime |
-| [ios/networking](examples/ios/networking/README.md) | `ios:net` | `Net::HTTP` over picoruby-socket's darwin port — TLS through mbedTLS, no `URLSession`, no OpenSSL |
+| [ios/networking](examples/ios/networking/README.md) | `ios:net` | `Net::HTTP` over picoruby-socket with `hal-socket-darwin` — TLS through mbedTLS, no `URLSession`, no OpenSSL |
 | [ios/virtual-peripheral](examples/ios/virtual-peripheral/README.md) | `ios:vperiph` | a BLE GATT peripheral written in Ruby, over CoreBluetooth |
 | [ios/iphone-torch](examples/ios/iphone-torch/README.md) | `ios:torch` | the iPhone "Lチカ": the flashlight blinked from a Ruby loop |
 | [ios/tilt-synth](examples/ios/tilt-synth/README.md) | `ios:tiltsynth` | Device Motion to FM synthesis, with the musical mapping in Ruby |
@@ -267,7 +278,8 @@ rake macos:single APP=examples/macos/ls/ls.rb   # a standalone binary with the s
 The Command Line Tools are enough here; Homebrew's `openssl@3` is needed only
 because the host build pulls in the networking gembox. `MRUBY_CONFIG` selects
 the build config: `r2p2-picoruby-darwin.rb` is the host base,
-`r2p2-picoruby-darwin-ble.rb` adds picoruby-ble and picoruby-picotest, and
+`r2p2-picoruby-darwin-ble.rb` adds picoruby-ble, hal-ble-darwin,
+hal-cyw43-darwin, and picoruby-picotest, and
 `r2p2-picoruby-darwin-single.rb` backs `macos:single`.
 
 A binary built with the BLE config cannot be run by executing
@@ -286,7 +298,7 @@ The checks, from cheapest to most involved.
 **`rake smoke`** builds picoruby for the host with
 `build_config/r2p2-picoruby-host.rb` — the same core gem set and the same port
 chain every iOS config starts from — links `bridge/smoke_test.c` against it, and
-runs it. This is the fast gate on the bridge and on `ports/darwin/machine.c`.
+runs it. This is the fast gate on the bridge and on `hal-machine-darwin`.
 **`rake regress:unit`** wraps it together with every example's standalone
 `test_*.rb`, and that pair is what CI runs on every push and pull request.
 
@@ -421,16 +433,10 @@ CI runs). Advancing that pin, and diagnosing a pin that stopped working, is the
 
 ## Vendor source
 
-The default source is the `claude/port-darwin-linear` branch of
-[bash0C7/picoruby](https://github.com/bash0C7/picoruby): upstream master plus
-the darwin ports (ble, rng, mbedtls, io-console, machine, socket).
-
-Upstream `picoruby/picoruby` master carries none of those ports. Pointing
-`PICORUBY_REF` at it breaks every example that needs a darwin port first:
-`networking` (its TLS would want OpenSSL, which iOS does not ship),
-`virtual-peripheral` and the watchOS build. Any fork or branch
-carrying the ports works — `PICORUBY_REF` re-points the whole vendored tree, and
-nothing here is pinned to a single ref.
+The default source is the `master` branch of
+[picoruby/picoruby](https://github.com/picoruby/picoruby). `PICORUBY_REPO` and
+`PICORUBY_REF` point the whole vendored tree at any other repository, branch,
+tag, or commit; nothing here is pinned to a single ref.
 
 ## Layout
 
@@ -448,8 +454,8 @@ R2P2-darwin/
     r2p2-picoruby-darwin{,-ble,-single}.rb          macOS host builds
     r2p2-picoruby-host.rb                           host build behind `rake smoke`
     r2p2-picoruby-ios-{rng,mbedtls,io-console}-sim.rb
-                                                    single-gem darwin-port probes (no rake
-                                                    task; see below)
+                                                    single-gem probes (no rake task; see below)
+  mrbgems/               hal-{machine,socket,ble,cyw43}-darwin: Apple ports of picoruby gems
   bridge/                picoruby_bridge.{c,h}, task_hal_ios.c, smoke_test.c
   examples/
     ios/<name>/          SwiftUI app + app.rb (+ example-local gems where used)
@@ -461,7 +467,7 @@ R2P2-darwin/
 ```
 
 The three single-gem probe configs each cross-build the bare VM plus exactly one
-gem, to check that gem's darwin port compiles and links for the iOS SDK in
+gem, to check that gem's port compiles and links for the iOS SDK in
 isolation. They back no rake task; drive the vendored tree directly, the same
 way every `:lib` task does:
 

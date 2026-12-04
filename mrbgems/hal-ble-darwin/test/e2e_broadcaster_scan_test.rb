@@ -3,7 +3,7 @@
 # payload changes over time. Uses :central purely as a scanner (never calls
 # connect) — darwin's own :observer role has the same restrict_central gap
 # the ESP32 port had, so this intentionally avoids :observer until that's
-# fixed. Skipped without RUN_E2E=1. See ports/darwin/README.md for the
+# fixed. Skipped without RUN_E2E=1. See mrbgems/hal-ble-darwin/README.md for the
 # central E2E procedure this mirrors.
 
 require "picotest"

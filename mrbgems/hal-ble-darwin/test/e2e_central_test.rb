@@ -1,6 +1,6 @@
 # Live-radio E2E for the CoreBluetooth central. Needs a peripheral on a 2nd
 # device (a Mac central cannot see a same-Mac peripheral). Skipped without
-# RUN_E2E=1. See ports/darwin/README.md for the full procedure.
+# RUN_E2E=1. See mrbgems/hal-ble-darwin/README.md for the full procedure.
 
 require "picotest"
 

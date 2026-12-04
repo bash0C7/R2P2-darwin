@@ -7,7 +7,7 @@
 # (2026-09-29), ported to the BTstack 1.6+ layout the Swift builders emit.
 #
 #   build/host/bin/picoruby \
-#     mrbgems/picoruby-ble/ports/darwin/test/nus4_decoder_contract_test.rb
+#     mrbgems/hal-ble-darwin/test/nus4_decoder_contract_test.rb
 
 class TBLE < BLE
   def gap_local_bd_addr; "\x00\x00\x00\x00\x00\x00"; end

@@ -4,9 +4,9 @@ English: [README.md](README.md)
 
 HTTPS GETの往復すべてをPicoRubyがやるexampleです。`app.rb`はpicorubyの
 `picoruby-net-http` gemの`Net::HTTP`を`picoruby-socket`の上で呼びます。iOSでは
-`picoruby-socket`のdarwin portが生のBSDソケットを開き、TLSハンドシェイクを
-mbedTLSで走らせます。エントロピーは`picoruby-mbedtls`と`picoruby-rng`のdarwin
-portが`SecRandomCopyBytes`から取ってきます。
+`hal-socket-darwin`（本リポジトリの`mrbgems/hal-socket-darwin`）が
+`picoruby-socket`のportを提供し、生のBSDソケットを開いてTLSハンドシェイクを
+mbedTLSで走らせます。
 
 OpenSSLは一切関与せず、AppleのURL読み込みAPI（`URLSession`も`CFNetwork`も）も
 使いません。App Transport SecurityはそれらのAPIだけを対象とする仕組みなので、
@@ -22,8 +22,7 @@ FETCHボタンがSwiftUIからmbedTLSまでの呼び出し連鎖を1本駆動し
   --VMExecutor.shared.call("fetch")-->  App（NetApp、Ruby）
     --> Net::HTTP.new(HOST, 443).get(PATH)   picoruby-net-http（Ruby）
     --> SSLSocket.open(host, port, ctx)      picoruby-socket（mruby glue）
-    --> ports/darwin/ssl_socket.c            生の BSD ソケット + mbedTLS ハンドシェイク
-    --> picoruby-mbedtls の darwin port      SecRandomCopyBytes 由来のエントロピー
+    --> hal-socket-darwin の ssl_socket.c    生の BSD ソケット + mbedTLS ハンドシェイク
 ```
 
 `VMExecutor`はonAppearで1度VMを起動し（`repl`以外のexampleが共有する永続VMの形）、
@@ -35,8 +34,8 @@ FETCHボタンがSwiftUIからmbedTLSまでの呼び出し連鎖を1本駆動し
 `app.rb`はプレーンテキストのリソースとして同梱され、起動時にアプリ内のprism
 コンパイラがコンパイルします。`HOST`や`PATH`を書き換えて入れ直せば、
 `libmruby.a`もSwift層も再ビルドせずにリクエストが変わります。レスポンスが返って
-きたということは、そのRubyファイルだけを起点に、darwinのエントロピーportを使った
-mbedTLSハンドシェイクがiOS上で成立したということです。
+きたということは、そのRubyファイルだけを起点に、mbedTLSハンドシェイクがiOS上で
+成立したということです。
 
 ### 証明書検証は意図的に無効
 
@@ -52,16 +51,16 @@ mbedTLSが検証に使えるPEMのCAバンドルを積んでいないため、�
 
 `build_config/r2p2-picoruby-ios-net-{sim,device}.rb`は[repl](../repl/README_jp.md)
 と同じフルREPLのgembox集合（`mruby-posix` + `core` + `stdlib` + `shell`）に
-`picoruby-net-http`を足したものです。したがってここの`app.rb`はRubyの表面を丸ごと
+`picoruby-net-http`、`hal-machine-darwin`、`hal-socket-darwin`を足したものです。したがってここの`app.rb`はRubyの表面を丸ごと
 使えます。BLE系やセンサ系のexampleが動く縮小版とは違います。
 
 ## 依存
 
-このexampleには`picoruby-socket`のdarwin portを持つ`vendor/picoruby`が要ります。
-既定の取得元（`bash0C7/picoruby`の`port-darwin`ブランチ）はそれを含みます。
+ビルド設定は`mrbgems/hal-socket-darwin`の`hal-socket-darwin`を読み込みます。
+upstreamの`ports/posix`のsocketソースを`ssl_socket.c`を除いてコンパイルし、独自の
+`ssl_socket.c`がmbedTLSでTLSを行います。iOSにOpenSSLが無いためです。vendorする
+picorubyは既定の取得元から来ます。
 [vendorの取得元](../../../README_jp.md#vendorの取得元)を参照してください。
-upstreamの`picoruby/picoruby`はposix portしか持たず、そのTLSはiOSに存在しない
-OpenSSLをリンクします。
 
 ## ビルドと実行
 

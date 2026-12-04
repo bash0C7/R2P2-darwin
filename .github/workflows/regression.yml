@@ -2,9 +2,8 @@ name: Regression
 
 # The full sweep: every example linked for a real device and built for the
 # Simulator. Too slow to gate a PR, so it runs on a schedule and on demand.
-# Its real job is catching drift the repo cannot see in its own diff — the
-# picoruby fork's port-darwin branch moves independently, and upstream master
-# moves under that.
+# Its real job is catching drift the repo cannot see in its own diff —
+# upstream picoruby master moves independently.
 on:
   workflow_dispatch:
   schedule:
@@ -35,7 +34,7 @@ jobs:
 
       - name: Resolve picoruby ref
         id: picoruby
-        run: echo "sha=$(git ls-remote https://github.com/bash0C7/picoruby.git claude/port-darwin-linear | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git ls-remote https://github.com/picoruby/picoruby.git master | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Cache vendor/picoruby
         uses: actions/cache@v6
@@ -70,7 +69,7 @@ jobs:
 
       - name: Resolve picoruby ref
         id: picoruby
-        run: echo "sha=$(git ls-remote https://github.com/bash0C7/picoruby.git claude/port-darwin-linear | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git ls-remote https://github.com/picoruby/picoruby.git master | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Cache vendor/picoruby
         uses: actions/cache@v6

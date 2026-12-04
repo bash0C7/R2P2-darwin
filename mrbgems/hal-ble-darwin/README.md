@@ -1,11 +1,11 @@
-# picoruby-ble — Darwin (CoreBluetooth) port
+# hal-ble-darwin — picoruby-ble Darwin (CoreBluetooth) port
 
 The Darwin port drives CoreBluetooth (a high-level GATT API) and synthesizes the
 BTstack-format event byte strings that `mrblib/ble_central.rb` decodes. The
 decoder branches on `event_packet.getbyte(0)`; this port produces exactly those
 bytes. The source of truth for behavior is the code under
-`mrbgems/picoruby-ble/`; this document describes the contract that code
-implements.
+`mrbgems/hal-ble-darwin/` and upstream's `mrbgems/picoruby-ble/`; this document
+describes the contract that code implements.
 
 ## Scope
 
@@ -65,20 +65,19 @@ Two threads, with all mruby access confined to the VM thread.
   unreachable from this queue.
 - **The FIFO** is `PicoBLEFifo` (Swift, NSLock). It holds raw byte packets
   only. It buffers the burst of results from a discovery phase, which the
-  single-slot mailbox in shared `src/mruby/ble.c` would otherwise overwrite.
+  single-slot mailbox in upstream's `src/mruby/ble.c` would otherwise overwrite.
   An oversize packet (larger than the drain buffer) is dropped and logged so
   it cannot wedge the FIFO head and stall every later packet.
-- **The VM thread** drains the FIFO in `pump.c`, registered through the
-  scheduler-service layer: at every scheduler entry it calls
-  `pble_drain_one` and feeds each packet to `BLE_push_event` until the FIFO
-  is empty or `BLE_push_event` cannot take one; that packet waits for the
-  next entry. This is the only place `BLE_push_event` runs. The GCD
-  heartbeat timer only raises a flag (`pble_take_heartbeat`); the pump
-  turns it into `BLE_heartbeat()` on the VM thread.
+- **The VM thread** drains the FIFO in `src/pump.c`. The gem's own init,
+  `mrb_hal_ble_darwin_gem_init`, registers the pump with
+  `picorb_scheduler_service_add`. At every scheduler entry the pump calls
+  `pble_drain_one` until the FIFO is empty and hands every packet to
+  `BLE_push_event` (which returns void), as the upstream ESP32 port does. This
+  is the only place `BLE_push_event` runs. The GCD heartbeat timer only raises
+  a flag (`pble_take_heartbeat`); the pump turns it into `BLE_heartbeat()` on
+  the VM thread.
 - `mrblib/ble.rb` carries no Darwin-specific code and stays
-  architecture-neutral. The only shared-code touch is the
-  `pble_attach_vm` call in `src/mruby/ble.c`'s `_init`, following the
-  platform `#ifdef` convention used by other gems.
+  architecture-neutral. The pump needs `MRB_USE_TASK_SCHEDULER`.
 - Commands issued from the VM thread (connect, scan, discover, read)
   dispatch the actual CoreBluetooth calls onto `pble.cb` so all
   CoreBluetooth interaction stays on that one queue.
@@ -126,16 +125,19 @@ CoreBluetooth objects live on the Swift side, so the registry does too
 
 ## Build
 
-The port self-compiles when `picoruby-ble` is included on a Darwin host:
-`mrbgem.rake` runs `swift build` to produce the PicoBLEDarwin dylib,
-compiles `ports/darwin/*.c`, adds the linker flags, and defines
-`PICORB_PLATFORM_DARWIN` on `build.darwin?` so the shared C code's
-`#ifdef PICORB_PLATFORM_DARWIN` pump hook activates. The only build
-config addition needed is the gem:
+The port self-compiles when the build config loads `hal-ble-darwin` on a Darwin
+host: `mrbgem.rake` runs `swift build` on `ext/` to produce the PicoBLEDarwin
+dylib and its `PicoBLEDarwin-Swift.h` header, compiles `src/*.c`, and adds the
+linker flags. The build config needs `picoruby-ble` and the two hal gems:
 
 ```ruby
 conf.gem core: "picoruby-ble"
+conf.gem gemdir: File.expand_path("../mrbgems/hal-ble-darwin", __dir__)
+conf.gem gemdir: File.expand_path("../mrbgems/hal-cyw43-darwin", __dir__)
 ```
+
+`hal-cyw43-darwin` supplies no-op CYW43 functions, because `picoruby-ble`
+depends on `picoruby-cyw43`.
 
 Add `conf.gem core: "picoruby-picotest"` too if you want to run the tests
 in this directory.
@@ -164,7 +166,7 @@ GATT tree is reconstructed end-to-end.
 
 ```
 build/host/bin/picoruby \
-  mrbgems/picoruby-ble/ports/darwin/test/decoder_contract_test.rb
+  mrbgems/hal-ble-darwin/test/decoder_contract_test.rb
 ```
 
 ### Central connection lifetime (no radio, runnable in CI)
@@ -175,7 +177,7 @@ The decisions of "Central connection lifetime" live in `PeripheralLifetime`
 C symbols. `PBLECentral` only performs what it answers.
 
 ```
-swift test --package-path mrbgems/picoruby-ble/ports/darwin/ext
+swift test --package-path mrbgems/hal-ble-darwin/ext
 ```
 
 ### E2E central (live radio, requires a 2nd device)
@@ -191,7 +193,7 @@ Pick a peripheral on a second device:
   readable Manufacturer Name (0x2A29) and a User Description descriptor
   (0x2901), advertising the local name `PBLE-TEST`.
   ```
-  swift mrbgems/picoruby-ble/ports/darwin/test/test_peripheral.swift
+  swift mrbgems/hal-ble-darwin/test/test_peripheral.swift
   # [peripheral] advertising 'PBLE-TEST': service 180A / char 2A29 (read) / desc 2901
   ```
 - **nRF Connect on iOS.** Configure a GATT server with at least one Read
@@ -203,7 +205,7 @@ Then run the test:
 
 ```
 RUN_E2E=1 build/host/bin/picoruby \
-  mrbgems/picoruby-ble/ports/darwin/test/e2e_central_test.rb
+  mrbgems/hal-ble-darwin/test/e2e_central_test.rb
 ```
 
 The driver connects to a device whose name includes `TARGET_NAME` (default
@@ -215,8 +217,8 @@ characteristic value read.
 
 To check the CoreBluetooth-queue / VM-thread boundary for data races,
 instrument both sides: add `-fsanitize=thread` to the build config's `cc`
-and linker flags, add `--sanitize=thread` to picoruby-ble's Swift build,
-clear `ports/darwin/ext/.build`, then rebuild. Run `e2e_central_test.rb`
+and linker flags, add `--sanitize=thread` to the Swift build in `mrbgem.rake`,
+clear `mrbgems/hal-ble-darwin/ext/.build`, then rebuild. Run `e2e_central_test.rb`
 under `TSAN_OPTIONS="halt_on_error=0"`; connect → discover → read must
 actually run for the boundary to be exercised.
 

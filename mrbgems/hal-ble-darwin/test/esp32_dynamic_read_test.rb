@@ -5,7 +5,7 @@
 # Run with the already-granted bundle so TCC is not re-triggered:
 #   RUN_E2E=1 TARGET_NAME=PBLE-RDPROBE \
 #     ~/Applications/PicoRubyBLE.app/Contents/MacOS/picoruby-bin \
-#     mrbgems/picoruby-ble/ports/darwin/test/esp32_dynamic_read_test.rb
+#     mrbgems/hal-ble-darwin/test/esp32_dynamic_read_test.rb
 require "picotest"
 
 class RdCentral < BLE

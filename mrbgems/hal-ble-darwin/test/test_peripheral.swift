@@ -6,7 +6,7 @@
 // a Mac acting as central cannot receive advertisements from a peripheral on
 // the same Mac.
 //
-//   swift mrbgems/picoruby-ble/ports/darwin/test/test_peripheral.swift
+//   swift mrbgems/hal-ble-darwin/test/test_peripheral.swift
 //
 // Leave it running (it serves a run loop) while the central scans/connects/reads.
 
