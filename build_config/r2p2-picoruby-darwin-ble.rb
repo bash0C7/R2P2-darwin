@@ -1,8 +1,6 @@
 # Darwin host build for picoruby with the picoruby-ble CoreBluetooth port
 # opted in. Used by the macOS BLE variant in README.md.
 #
-# Requires a picoruby tree that carries mrbgems/picoruby-ble/ports/darwin/
-# (the default fork bash0C7/picoruby, branch claude/port-darwin-linear, does).
 # picoruby-picotest is included so the port's tests can run.
 
 MRuby::Build.new do |conf|
@@ -33,5 +31,7 @@ MRuby::Build.new do |conf|
   conf.gem core: "picoruby-bin-picoruby"
   conf.gem core: "picoruby-bin-r2p2"
   conf.gem core: "picoruby-ble"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-ble-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-cyw43-darwin", __dir__)
   conf.gem core: "picoruby-picotest"
 end
