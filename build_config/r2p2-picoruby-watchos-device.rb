@@ -41,7 +41,9 @@ MRuby::CrossBuild.new("watchos-device") do |conf|
 
   conf.picoruby
   conf.gem core: "mruby-compiler"
-  conf.ports :posix
+  # darwin first for gems that ship a Darwin port, posix for the rest (same
+  # chain as the iOS configs).
+  conf.ports :darwin, :posix
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
