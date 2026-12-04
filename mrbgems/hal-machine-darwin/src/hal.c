@@ -2,7 +2,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "hal.h"
+#include "picoruby-machine/include/hal.h"
 
 int
 picorb_hal_write(int fd, const void *buf, int nbytes)

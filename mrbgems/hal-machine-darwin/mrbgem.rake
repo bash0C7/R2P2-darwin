@@ -5,6 +5,7 @@ MRuby::Gem::Specification.new('hal-machine-darwin') do |spec|
 
   spec.add_dependency 'picoruby-machine'
 
+  spec.cc.include_paths << "#{MRUBY_ROOT}/mrbgems"
   spec.cc.flags << "-include" << "#{dir}/src/gethostuuid.h"
 
   posix = "#{MRUBY_ROOT}/mrbgems/picoruby-machine/ports/posix"
