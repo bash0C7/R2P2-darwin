@@ -64,7 +64,7 @@ MRuby::CrossBuild.new("ios-repl-device") do |conf|
   conf.gembox "core"
   conf.gembox "stdlib"
   conf.gembox "shell"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
 
-  # rng/mbedtls darwin ports use SecRandomCopyBytes.
   conf.linker.flags << "-framework" << "Security"
 end
