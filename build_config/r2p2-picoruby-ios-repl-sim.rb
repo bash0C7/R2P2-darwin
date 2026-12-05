@@ -6,9 +6,7 @@
 #
 # iOS IS POSIX (shared Darwin/XNU with macOS), so PICORB_PLATFORM_POSIX is
 # defined and the complete mruby-posix/core/stdlib/shell gemboxes from
-# picoruby's build_config/default.rb are pulled in. Per-feature gaps (TTY,
-# /dev/urandom sandbox, gethostuuid) are covered by darwin ports selected
-# over their posix siblings via `conf.ports :darwin, :posix`.
+# picoruby's build_config/default.rb are pulled in.
 #
 # Excluded vs default.rb: "minimum" (its posix? branch pulls host-only binaries
 # mruby-bin-mrbc / picoruby-bin-picoruby that a cross-build can't produce) and
@@ -71,7 +69,5 @@ MRuby::CrossBuild.new("ios-repl-sim") do |conf|
   conf.gembox "core"
   conf.gembox "stdlib"
   conf.gembox "shell"
-
-  # rng/mbedtls darwin ports use SecRandomCopyBytes.
-  conf.linker.flags << "-framework" << "Security"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
 end

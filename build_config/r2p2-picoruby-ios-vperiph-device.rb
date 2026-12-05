@@ -4,22 +4,12 @@
 # every other target's libmruby.a keeps linking without it.
 #
 # Device counterpart of r2p2-picoruby-ios-vperiph-sim.rb; see that file for
-# the full rationale on the darwin? fallback, the conf.ports :darwin port
-# selection, and the picoruby-mbedtls / picoruby-cyw43 dependency handling
-# (mbedtls stays; cyw43 drops out via the gem's own darwin guard). Differs only in the iphoneos SDK and device version-min flag.
+# the full rationale. Differs only in the iphoneos SDK and device version-min flag.
 
 sdk_path = `xcrun --sdk iphoneos --show-sdk-path`.strip
 clang    = `xcrun --sdk iphoneos --find clang`.strip
 ar       = `xcrun --sdk iphoneos --find ar`.strip
 ios_min  = ENV["IOS_MIN"] || "17.0"
-
-module MRuby
-  class Build
-    def darwin?
-      false
-    end unless method_defined?(:darwin?)
-  end
-end
 
 MRuby::CrossBuild.new("ios-vperiph-device") do |conf|
   conf.toolchain :clang
@@ -64,24 +54,19 @@ MRuby::CrossBuild.new("ios-vperiph-device") do |conf|
   conf.gem gemdir: "#{mruby_mrbgems}/mruby-pack"
   conf.gem gemdir: "#{mruby_mrbgems}/mruby-sprintf"
 
-  # --- Virtual Peripheral: picoruby-ble + CoreBluetooth Darwin port -----------------
   conf.ports :darwin, :posix
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
 
-  ble_gemdir = ENV["PICORUBY_BLE_GEMDIR"] ||
-    File.expand_path("../vendor/picoruby/mrbgems/picoruby-ble", __dir__)
-
-  conf.cc.include_paths << "#{ble_gemdir}/ports/darwin/ext"
-
-  # picoruby-ble's mrbgem.rake skips picoruby-cyw43 (rp2040 radio) when
-  # build.darwin? is set. Its picoruby-mbedtls dependency stays: ble.rb does
+  # picoruby-ble's picoruby-mbedtls dependency stays: ble.rb does
   # `require 'mbedtls'` at boot and the GATT database hash uses MbedTLS::CMAC,
   # so stripping it leaves the BLE Ruby layer unloaded (BLE.new then fails with
-  # "wrong number of arguments"). The mbedtls / rng darwin ports build for iOS
-  # (SecRandomCopyBytes entropy; the app links -framework Security).
-  conf.gem ble_gemdir
+  # "wrong number of arguments").
+  conf.gem core: "picoruby-ble"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-ble-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-cyw43-darwin", __dir__)
 end

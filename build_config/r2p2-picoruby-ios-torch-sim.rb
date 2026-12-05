@@ -5,9 +5,6 @@
 #
 # The Darwin port (ports/darwin/torch.c) references only ptorch_* (provided by the
 # PicoTorchDarwin Swift package at APP link time), so it pulls no extra gem deps.
-# picoruby-ble-style mbedtls/cyw43 dependency stripping and the darwin? fallback
-# are NOT needed here: this gem declares no add_dependency and its mrbgem.rake never
-# calls build.darwin?.
 
 sdk_path = `xcrun --sdk iphonesimulator --show-sdk-path`.strip
 clang    = `xcrun --sdk iphonesimulator --find clang`.strip
@@ -53,7 +50,8 @@ MRuby::CrossBuild.new("ios-torch-sim") do |conf|
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem File.expand_path("../examples/ios/iphone-torch/picoruby-iphone-torch", __dir__)
 end

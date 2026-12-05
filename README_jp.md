@@ -74,12 +74,10 @@ R2P2（Ruby Rapid Portable Platform）はPicoRubyのシェルです。ターゲ�
 | [R2P2-ESP32](https://github.com/picoruby/R2P2-ESP32) | ESP32系列、ESP-IDF経由 | `components/picoruby-esp32/picoruby`のgit submodule。upstreamのcommitに固定 |
 | **R2P2-darwin**（本リポジトリ） | macOSホスト / iOS / watchOS、Xcode経由 | `rake setup`が`PICORUBY_REF`をgitignore対象の`vendor/picoruby`へclone |
 
-依存の取り方が違うのは意図的です。R2P2-ESP32が必要とするport（`ports/esp32/`）は
-既にupstreamにあるので、submoduleでupstreamを固定できます。R2P2-darwinはそうは
-いきません。darwin portはこのハーネスと並行して開発されているため、固定された
-submoduleではなく*可変refのfetch*であり、commitせずgitignoreします。その結果
-`PICORUBY_REPO`と`PICORUBY_REF`がESP32側とは違って第一級のつまみになっており、
-既定のrefがforkなのもそのためです（[vendorの取得元](#vendorの取得元)を参照）。
+依存の取り方が違うのは意図的です。R2P2-ESP32はupstreamをsubmoduleとして固定します。
+R2P2-darwinは、upstreamのpicorubyの可変refをgitignore対象のチェックアウトへ
+fetchします。そのため`PICORUBY_REPO`と`PICORUBY_REF`が第一級のつまみになって
+います（[vendorの取得元](#vendorの取得元)を参照）。
 
 出てくるものも違います。PicoやESP32のビルドが産むのはファームウェアイメージ1つで、
 R2P2は実質その全体です。Appleプラットフォームにはその枠がありません。アプリとは
@@ -92,30 +90,44 @@ picorubyがネイティブに動くmacOSホスト側に現れます。`rake maco
 ### portと、Apple固有glueの置き場所
 
 picorubyの各mrbgemはアーキテクチャ依存のコードを`mrbgems/<gem>/ports/<arch>/`
-（`rp2040` / `posix` / `esp32` / `darwin`）に分けて持ち、インターフェース
+（`rp2040` / `posix` / `esp32`）に分けて持ち、インターフェース
 （`include/*.h`）は全portで完全に同一です。ハーネスがやるのはportの選択であって、
 コアをforkすることではありません。
 
-そのためR2P2-darwinが保持するのは、Apple向けportを選ぶMRubyビルド設定、SwiftとVMを
-つなぐCブリッジ、そしてexampleアプリです。Apple固有のglueはここに置き、取得した
-picorubyのツリーはpristineに保ってcommitしません。
+R2P2-darwinが保持するのは、Apple向けportを選ぶMRubyビルド設定、SwiftとVMを
+つなぐCブリッジ、exampleアプリ、そして`mrbgems/`以下のmruby HAL providerとしての
+Apple向けport自身です。取得したpicorubyのツリーはpristineに保ってcommitしません。
+
+mrubyは、gemの選択済みportを`hal-<short>-<name>`という名前のgemで置き換えます。
+`<short>`は対象gem名の最後の`-`区切りの語です。ビルド設定は、必要なproviderを
+`conf.gem gemdir: File.expand_path("../mrbgems/<gem>", __dir__)`で1つずつ読み込みます。
+
+| provider gem | portを置き換える対象 | 使われる場所 | 内容 |
+|---|---|---|---|
+| `hal-machine-darwin` | `picoruby-machine` | iOS、watchOS、`rake smoke`の裏のホストビルド | upstreamの`ports/posix/machine.c`を、`gethostuuid()`の呼び出しを改名してコンパイルする（この呼び出しはiOSとwatchOSで使えないため、そこでは`Machine.unique_id`がnilを返す）。`picorb_hal_init`を持たない独自の`hal.c`を同梱する。mruby task HALは`bridge/task_hal_ios.c`が所有するため |
+| `hal-socket-darwin` | `picoruby-socket` | iOSのnetworking | upstreamの`ports/posix`のsocketソースを`ssl_socket.c`を除いてコンパイルする。独自の`ssl_socket.c`がmbedTLSでTLSを行う。iOSにOpenSSLが無いため |
+| `hal-ble-darwin` | `picoruby-ble` | iOSとmacOSのBLE設定 | CoreBluetoothのport。Swift packageは`mrbgems/hal-ble-darwin/ext` |
+| `hal-cyw43-darwin` | `picoruby-cyw43` | iOSとmacOSのBLE設定 | 何もしないCYW43関数を提供し、`CYW43.init`が成功する。`picoruby-ble`はESP32以外のすべてのビルドで`picoruby-cyw43`に依存するが、AppleプラットフォームにはCYW43チップが無いため |
+
+それ以外のgemはすべて、upstreamの`ports/posix`をそのまま使います（rng、mbedtls、
+random、io-console、envなど）。
 
 ### darwinはPOSIXプラットフォーム
 
 iPhoneもApple WatchもMacもDarwin（XNU + BSD libc）で動きます。したがって本
 リポジトリのビルド設定はすべて`PICORB_PLATFORM_POSIX`と
-`PICORB_PLATFORM_DARWIN`を**両方**定義し、`conf.ports :darwin, :posix`を
-設定します。
+`PICORB_PLATFORM_DARWIN`を**両方**定義します。iOSとwatchOSの設定と、`rake smoke`の裏のホストビルドは
+`conf.ports :darwin, :posix`も設定します。
 
 - `PICORB_PLATFORM_POSIX`は「libc・thread・fd・signalがある」ことをpicorubyに
   伝えます。VMを小さくする目的でこれを外すと、そんな問題を持たないシステムに
   MCU向けのport契約（hwclock、GPIO sleep、littlefs、watchdog）を要求すること
   になります。
-- `PICORB_PLATFORM_DARWIN`はApple固有の差分を表します。BTstackではなく
-  CoreBluetooth、iOSがsandboxする`/dev/urandom`ではなく
-  `SecRandomCopyBytes`、制御端末を持たないこと。
 - `conf.ports :darwin, :posix`は、gemが`ports/darwin/`を持てばそれを、
   無ければ`ports/posix/`を選びます。判定はgemごとにビルド時に行われます。
+  upstreamのgemは`ports/darwin/`を持たないので`ports/posix/`が使われ、本リポジトリの
+  exampleのgem（`picoruby-iphone-torch`、`picoruby-iphone-motion`、
+  `picoruby-iphone-synth`）は自前の`ports/darwin/`を選びます。
 
 帰結が1つ、書けるRubyに効きます。`PICORB_PLATFORM_POSIX`が立つことで
 `picoruby-mruby`が`mruby-io`と`mruby-task`を引き込むため、後述のいちばん小さい
@@ -136,13 +148,12 @@ rake clobber   # clean に加えて vendor/picoruby も削除
 
 | 変数 | 既定値 | 制御対象 |
 |---|---|---|
-| `PICORUBY_REPO` | `https://github.com/bash0C7/picoruby.git` | picorubyのソースリポジトリ |
-| `PICORUBY_REF` | `port-darwin` | 取得するref — [vendorの取得元](#vendorの取得元)を参照 |
+| `PICORUBY_REPO` | `https://github.com/picoruby/picoruby.git` | picorubyのソースリポジトリ |
+| `PICORUBY_REF` | `master` | 取得するref — [vendorの取得元](#vendorの取得元)を参照 |
 | `IOS_MIN` | `17.0` | クロスビルドする`libmruby.a`のiOS version-min（exampleアプリ自体はLiquid GlassのためiOS 26をtarget） |
 | `SIM_NAME` | `iPhone 16e` | `ios:*:run`が起動するSimulatorの機種（無ければ先頭のiPhoneにフォールバック） |
 | `DEVICE_NAME` | 未設定 | `device:`タスクが対象とする実機を名前の部分一致で固定する。複数台がpairedで、どれも"connected"を報告しないときに必要 |
 | `WATCHOS_MIN` | `11.0` | watchOSのdeployment target下限 |
-| `PICORUBY_BLE_GEMDIR` | vendorの`picoruby-ble` | BLE exampleが使うpicoruby-bleの別チェックアウト |
 | `MRUBY_CONFIG` | `build_config/r2p2-picoruby-darwin.rb` | `macos:`ホストタスクのビルド設定 |
 
 ## Example
@@ -154,7 +165,7 @@ iOS / watchOSのexampleはいずれもSwiftUIアプリで、振る舞いは`app.
 | Example | rake namespace | 何を示すか |
 |---|---|---|
 | [ios/repl](examples/ios/repl/README_jp.md) | `ios:repl`（`ios`だけでも可） | アプリに打ち込んだRubyを実行時に評価する |
-| [ios/networking](examples/ios/networking/README_jp.md) | `ios:net` | picoruby-socketのdarwin port経由の`Net::HTTP` — TLSはmbedTLS、`URLSession`もOpenSSLも使わない |
+| [ios/networking](examples/ios/networking/README_jp.md) | `ios:net` | picoruby-socketとhal-socket-darwin経由の`Net::HTTP` — TLSはmbedTLS、`URLSession`もOpenSSLも使わない |
 | [ios/virtual-peripheral](examples/ios/virtual-peripheral/README_jp.md) | `ios:vperiph` | CoreBluetooth上でRubyが書くBLE GATTペリフェラル |
 | [ios/iphone-torch](examples/ios/iphone-torch/README_jp.md) | `ios:torch` | iPhone版の「Lチカ」。ライトをRubyのループで点滅させる |
 | [ios/tilt-synth](examples/ios/tilt-synth/README_jp.md) | `ios:tiltsynth` | Device MotionからFM音源へ。音楽的マッピングはRuby側 |
@@ -251,7 +262,8 @@ rake macos:single APP=examples/macos/ls/ls.rb   # スクリプトを埋め込ん
 ここではCommand Line Toolsで十分です。Homebrewの`openssl@3`が要るのは、ホスト
 ビルドがnetworking gemboxを含むためだけです。ビルド設定は`MRUBY_CONFIG`で選び
 ます。`r2p2-picoruby-darwin.rb`がホストのベース、
-`r2p2-picoruby-darwin-ble.rb`がpicoruby-bleとpicoruby-picotestを足したもの、
+`r2p2-picoruby-darwin-ble.rb`がpicoruby-ble、hal-ble-darwin、hal-cyw43-darwin、
+picoruby-picotestを足したもの、
 `r2p2-picoruby-darwin-single.rb`が`macos:single`の裏で使われます。
 
 BLE設定でビルドしたバイナリは、`./build/host/bin/picoruby`を直接実行する形では
@@ -270,7 +282,7 @@ BLE設定でビルドしたバイナリは、`./build/host/bin/picoruby`を直�
 **`rake smoke`**は`build_config/r2p2-picoruby-host.rb`でpicorubyをホスト
 ビルドし（全iOS設定が出発点とする共通のgem集合とport chainを同じく持ちます）、
 `bridge/smoke_test.c`をリンクして実行します。ブリッジと
-`ports/darwin/machine.c`に対する高速なgateです。**`rake regress:unit`**はこれと
+`hal-machine-darwin`に対する高速なgateです。**`rake regress:unit`**はこれと
 各exampleの単体テスト`test_*.rb`をまとめたもので、CIが毎push・毎pull requestで
 回しているのはこちらです。
 
@@ -398,16 +410,10 @@ pinされ、`rake aot:refresh`（CIも同じタスクを実行）で強制され
 
 ## vendorの取得元
 
-既定の取得元は[bash0C7/picoruby](https://github.com/bash0C7/picoruby)の
-`port-darwin`ブランチです。upstream masterに、darwin port（ble / rng / mbedtls /
-io-console / machine / socket）を加えたものです。
-
-upstreamの`picoruby/picoruby` masterにはこれらのportがありません。
-`PICORUBY_REF`をそちらへ向けると、darwin portを先に選ぶexampleがすべて壊れます。
-`networking`（TLSがiOSに無いOpenSSLを要求する）、`virtual-peripheral`、
-そしてwatchOSビルドです。portを持つfork / branchであれば何でも
-構いません。`PICORUBY_REF`はvendorツリー全体を差し替えるものであり、特定のrefに
-固定する規則はここにはありません。
+既定の取得元は[picoruby/picoruby](https://github.com/picoruby/picoruby)の
+`master`ブランチです。`PICORUBY_REPO`と`PICORUBY_REF`は、vendorツリー全体を
+任意のリポジトリ、ブランチ、tag、commitへ向けます。特定のrefに固定する規則は
+ここにはありません。
 
 ## ディレクトリ構成
 
@@ -425,8 +431,9 @@ R2P2-darwin/
     r2p2-picoruby-darwin{,-ble,-single}.rb          macOS ホストビルド
     r2p2-picoruby-host.rb                           `rake smoke` が使うホストビルド
     r2p2-picoruby-ios-{rng,mbedtls,io-console}-sim.rb
-                                                    単一 gem の darwin port 検証用
+                                                    単一 gem の検証用
                                                     （rake タスク無し。下記参照）
+  mrbgems/               hal-{machine,socket,ble,cyw43}-darwin: picoruby gem の Apple 向け port
   bridge/                picoruby_bridge.{c,h}, task_hal_ios.c, smoke_test.c
   examples/
     ios/<name>/          SwiftUI アプリ + app.rb（必要なら example 専用 gem）
@@ -438,7 +445,7 @@ R2P2-darwin/
 ```
 
 単一gemの検証用設定3つは、素のVMにちょうど1つのgemを足してクロスビルドし、その
-gemのdarwin portがiOS SDK向けに単独でコンパイル・リンクできることを確認します。
+gemのportがiOS SDK向けに単独でコンパイル・リンクできることを確認します。
 rakeタスクは持たないので、各`:lib`タスクと同じやり方でvendorツリーを直接叩きます。
 
 ```sh

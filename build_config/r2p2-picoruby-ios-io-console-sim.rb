@@ -1,12 +1,7 @@
 # iOS Simulator (arm64) cross-build for the IO.console example: the bare
-# picoruby VM/compiler PLUS picoruby-io-console built with its Apple/Darwin
-# port. EXAMPLE-SCOPED — io-console lives only in this config so every other
-# target's libmruby.a keeps linking without it.
-#
-# The posix port drives stdin via termios. iOS has no controlling TTY, so the
-# Darwin port (ports/darwin/io-console.c) splits on TargetConditionals: no-TTY
-# stubs for iOS, termios reuse for macOS. conf.ports :darwin selects it. No
-# extra frameworks or gem dependencies.
+# picoruby VM/compiler PLUS picoruby-io-console. EXAMPLE-SCOPED — io-console
+# lives only in this config so every other target's libmruby.a keeps linking
+# without it.
 
 sdk_path = `xcrun --sdk iphonesimulator --show-sdk-path`.strip
 clang    = `xcrun --sdk iphonesimulator --find clang`.strip
@@ -44,14 +39,12 @@ MRuby::CrossBuild.new("ios-io-console-sim") do |conf|
 
   conf.gem core: "mruby-compiler"
 
-  # --- IO.console: picoruby-io-console + its Darwin (no-TTY / termios) port -------
-  # conf.ports :darwin makes effective_ports include "darwin", so the gem compiles
-  # ports/darwin/io-console.c (iOS stubs under TARGET_OS_IPHONE).
   conf.ports :darwin, :posix
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem "#{MRUBY_ROOT}/mrbgems/picoruby-io-console"
 end

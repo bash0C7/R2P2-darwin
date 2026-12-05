@@ -1,10 +1,8 @@
 # Networking — the whole HTTP/TLS round-trip is Ruby. `Net::HTTP` comes from the
 # linked picoruby-net-http gem on top of picoruby-socket; on iOS the socket gem's
-# darwin port (fork port-darwin) dials a raw BSD socket and runs the TLS
-# handshake through mbedTLS, seeded by the picoruby-mbedtls/rng DARWIN entropy
-# ports (SecRandomCopyBytes via -framework Security). No OpenSSL and no Apple
-# URL-loading API, so App Transport Security (which only governs
-# NSURLSession/CFNetwork) does not apply.
+# port (hal-socket-darwin) dials a raw BSD socket and runs the TLS handshake
+# through mbedTLS. No OpenSSL and no Apple URL-loading API, so App Transport
+# Security (which only governs NSURLSession/CFNetwork) does not apply.
 #
 # vm_call(vm, "fetch", "") invokes App.fetch and returns whatever this prints
 # (captured stdout), which the UI appends to its log.
@@ -12,7 +10,7 @@
 # app.rb is compiled at runtime, in-app, by PicoRuby's prism compiler: change the
 # host/path below, reinstall, and the request changes with no rebuild of
 # libmruby.a or the Swift layer. A successful response means the mbedTLS
-# handshake completed on iOS using the Darwin entropy port.
+# handshake completed on iOS.
 #
 # The demo sets verify_mode = SSLContext::VERIFY_NONE (see fetch): iOS ships no PEM
 # CA bundle for mbedTLS, so the handshake completes but the server certificate is

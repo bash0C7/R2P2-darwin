@@ -5,12 +5,7 @@
 # networking-free so they keep linking without the socket/TLS surface.
 #
 # TLS on iOS: picoruby-socket's posix port links OpenSSL, which iOS does not
-# ship. With `conf.ports :darwin, :posix` the gem's ports/darwin (fork
-# port-darwin) is compiled instead: the same BSD socket code plus an
-# mbedTLS-backed SSLSocket, with entropy from the picoruby-mbedtls /
-# picoruby-rng darwin ports (SecRandomCopyBytes, resolved at app link via
-# -framework Security). macOS host builds set no conf.ports and keep the
-# posix/OpenSSL port.
+# ship.
 
 sdk_path = `xcrun --sdk iphonesimulator --show-sdk-path`.strip
 clang    = `xcrun --sdk iphonesimulator --find clang`.strip
@@ -44,9 +39,7 @@ MRuby::CrossBuild.new("ios-net-sim") do |conf|
   conf.cc.defines << "MRB_NO_BOXING"
   conf.cc.defines << "MRB_UTF8_STRING"
 
-  # iOS port selection: darwin first, posix fallback. Selects picoruby-socket's
-  # darwin port (BSD sockets + mbedTLS) and gives mbedtls/rng their
-  # SecRandomCopyBytes entropy ports.
+  # iOS port selection: darwin first, posix fallback.
   conf.ports :darwin, :posix
 
   conf.picoruby
@@ -61,10 +54,8 @@ MRuby::CrossBuild.new("ios-net-sim") do |conf|
 
   # HTTP over BSD sockets: upstream split picoruby-net into picoruby-net-http
   # (+ -ntp / -websocket / -mqtt) on top of picoruby-socket; net-http pulls in
-  # picoruby-socket and picoruby-uri itself. The ports chain above makes
-  # picoruby-socket compile its darwin port (mbedTLS SSLSocket, no OpenSSL).
+  # picoruby-socket and picoruby-uri itself.
   conf.gem core: "picoruby-net-http"
-
-  # rng/mbedtls darwin ports use SecRandomCopyBytes.
-  conf.linker.flags << "-framework" << "Security"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-socket-darwin", __dir__)
 end

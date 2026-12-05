@@ -4,9 +4,9 @@
 
 An HTTPS GET where the whole round-trip is PicoRuby. `app.rb` calls `Net::HTTP`
 from picoruby's `picoruby-net-http` gem on top of `picoruby-socket`. On iOS,
-`picoruby-socket`'s darwin port opens a raw BSD socket and runs the TLS
-handshake through mbedTLS, seeded by the `picoruby-mbedtls` and `picoruby-rng`
-darwin entropy ports, which draw randomness from `SecRandomCopyBytes`.
+`hal-socket-darwin` (this repository's `mrbgems/hal-socket-darwin`) provides
+`picoruby-socket`'s port: a raw BSD socket with the TLS handshake run through
+mbedTLS.
 
 No OpenSSL is involved, and no Apple URL-loading API — no `URLSession`, no
 `CFNetwork`. App Transport Security governs only those APIs, so it does not
@@ -22,8 +22,7 @@ below the bridge is either Ruby or picoruby-socket's C.
   --VMExecutor.shared.call("fetch")-->  App (NetApp, Ruby)
     --> Net::HTTP.new(HOST, 443).get(PATH)   picoruby-net-http (Ruby)
     --> SSLSocket.open(host, port, ctx)      picoruby-socket (mruby glue)
-    --> ports/darwin/ssl_socket.c            raw BSD socket + mbedTLS handshake
-    --> picoruby-mbedtls darwin port         entropy from SecRandomCopyBytes
+    --> hal-socket-darwin ssl_socket.c       raw BSD socket + mbedTLS handshake
 ```
 
 `VMExecutor` boots the VM once on appear — the persistent-VM shape shared by
@@ -36,8 +35,8 @@ interactively.
 `app.rb` ships as a plain-text resource and is compiled at launch by the prism
 compiler inside the app. Change `HOST` or `PATH`, reinstall, and the request
 changes with no rebuild of `libmruby.a` or of the Swift layer. A successful
-response means the mbedTLS handshake completed on iOS using the darwin entropy
-port, driven entirely by that Ruby file.
+response means the mbedTLS handshake completed on iOS, driven entirely by that
+Ruby file.
 
 ### Certificate verification is deliberately off
 
@@ -54,16 +53,16 @@ them from a path.
 
 `build_config/r2p2-picoruby-ios-net-{sim,device}.rb` builds the same full-REPL
 gembox set as [repl](../repl/README.md) — `mruby-posix` + `core` + `stdlib` +
-`shell` — plus `picoruby-net-http`. So `app.rb` here has the whole Ruby surface
+`shell` — plus `picoruby-net-http`, `hal-machine-darwin`, and `hal-socket-darwin`. So `app.rb` here has the whole Ruby surface
 to work with, not the reduced one the BLE and sensor examples run on.
 
 ## Dependencies
 
-This example needs a `vendor/picoruby` that carries `picoruby-socket`'s darwin
-port. The default fetch (`bash0C7/picoruby`, branch `port-darwin`) includes it —
-see [Vendor source](../../../README.md#vendor-source). Upstream
-`picoruby/picoruby` has only the posix port, whose TLS links OpenSSL, which iOS
-does not ship.
+The build config loads `hal-socket-darwin` from `mrbgems/hal-socket-darwin`. It
+compiles upstream's `ports/posix` socket sources except `ssl_socket.c`, and its
+own `ssl_socket.c` does TLS with mbedTLS, because iOS has no OpenSSL. The
+vendored picoruby comes from the default fetch — see
+[Vendor source](../../../README.md#vendor-source).
 
 ## Build and run
 

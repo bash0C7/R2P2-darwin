@@ -1,12 +1,10 @@
 # iOS Simulator (arm64) cross-build for the MbedTLS example: the bare picoruby
-# VM/compiler PLUS picoruby-mbedtls built with its Apple/Darwin port.
+# VM/compiler PLUS picoruby-mbedtls.
 # EXAMPLE-SCOPED — mbedtls lives only in this config so every other target's
 # libmruby.a keeps linking without it.
 #
 # picoruby-mbedtls depends on picoruby-rng + picoruby-base64; conf.gem resolves
-# them. conf.ports :darwin makes both mbedtls (ports/darwin/timing_alt.c) and rng
-# (ports/darwin/rng.c) compile their SecRandomCopyBytes-based ports instead of the
-# /dev/urandom posix ports iOS sandboxes. Both need -framework Security at link.
+# them.
 
 sdk_path = `xcrun --sdk iphonesimulator --show-sdk-path`.strip
 clang    = `xcrun --sdk iphonesimulator --find clang`.strip
@@ -44,18 +42,12 @@ MRuby::CrossBuild.new("ios-mbedtls-sim") do |conf|
 
   conf.gem core: "mruby-compiler"
 
-  # --- MbedTLS: picoruby-mbedtls + its Darwin port (+ rng/base64 deps) -----------
-  # conf.ports :darwin selects ports/darwin for every gem that ships one:
-  # mbedtls (timing_alt.c: clock_gettime timing + SecRandomCopyBytes hardware_poll)
-  # and its rng dependency (rng.c: SecRandomCopyBytes). SecRandomCopyBytes resolves
-  # via -framework Security at app link.
   conf.ports :darwin, :posix
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem "#{MRUBY_ROOT}/mrbgems/picoruby-mbedtls"
-
-  conf.linker.flags << "-framework" << "Security"
 end

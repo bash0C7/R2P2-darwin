@@ -3,10 +3,6 @@
 # picoruby-iphone-synth gems, each built with its Darwin port. EXAMPLE-SCOPED
 # — the gems live only in this config so every other target's libmruby.a
 # keeps linking without them.
-#
-# Neither gem declares add_dependency or calls build.darwin?, so no
-# picoruby-ble-style mbedtls/cyw43 stripping or darwin? fallback is needed
-# (same rationale as r2p2-picoruby-ios-torch-sim.rb).
 
 sdk_path = `xcrun --sdk iphonesimulator --show-sdk-path`.strip
 clang    = `xcrun --sdk iphonesimulator --find clang`.strip
@@ -49,8 +45,9 @@ MRuby::CrossBuild.new("ios-tiltsynth-sim") do |conf|
   # picoruby-machine carries the Estalloc heap glue the VM links against
   # (mrb_basic_alloc_func / mrb_open_with_custom_alloc) and the Machine module.
   # Upstream configs get it through gembox "core"; this reduced gem set adds it
-  # explicitly. The :darwin port is what gets compiled (first match).
+  # explicitly.
   conf.gem core: "picoruby-machine"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem File.expand_path("../examples/ios/tilt-synth/picoruby-iphone-motion", __dir__)
   conf.gem File.expand_path("../examples/ios/tilt-synth/picoruby-iphone-synth", __dir__)
 end

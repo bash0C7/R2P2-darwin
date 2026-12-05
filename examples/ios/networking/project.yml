@@ -45,13 +45,8 @@ targets:
           - "$(SRCROOT)/../../../bridge"
         LIBRARY_SEARCH_PATHS:
           - "$(SRCROOT)/Vendor/lib"
-        # -lmruby: the staged picoruby-net libmruby.a. -framework Security: resolves
-        # SecRandomCopyBytes, the entropy source for the mbedtls/rng Darwin ports that
-        # the staged archive leaves undefined.
         OTHER_LDFLAGS:
           - "-lmruby"
-          - "-framework"
-          - "Security"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"   # launch screen => full-screen layout (no letterbox)
         GENERATE_INFOPLIST_FILE: "YES"
         TARGETED_DEVICE_FAMILY: "1,2"
