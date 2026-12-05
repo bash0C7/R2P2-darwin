@@ -48,6 +48,7 @@ MRuby::CrossBuild.new("ios-tiltsynth-sim") do |conf|
   # explicitly.
   conf.gem core: "picoruby-machine"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
   conf.gem File.expand_path("../examples/ios/tilt-synth/picoruby-iphone-motion", __dir__)
   conf.gem File.expand_path("../examples/ios/tilt-synth/picoruby-iphone-synth", __dir__)
 end

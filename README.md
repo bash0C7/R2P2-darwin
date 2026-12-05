@@ -107,12 +107,13 @@ loads each provider it needs with
 | Provider gem | Replaces the port of | Used by | What it does |
 |---|---|---|---|
 | `hal-machine-darwin` | `picoruby-machine` | iOS, watchOS, and the host build behind `rake smoke` | compiles upstream's `ports/posix/machine.c` with its `gethostuuid()` call renamed (the call is unavailable on iOS and watchOS, so `Machine.unique_id` returns nil there); ships its own `hal.c` without `picorb_hal_init`, because `bridge/task_hal_ios.c` owns the mruby task HAL |
-| `hal-socket-darwin` | `picoruby-socket` | iOS networking | compiles upstream's `ports/posix` socket sources except `ssl_socket.c`; its own `ssl_socket.c` does TLS with mbedTLS, because iOS has no OpenSSL |
+| `hal-socket-darwin` | `picoruby-socket` | iOS networking | compiles upstream's `ports/posix` socket sources except `ssl_socket.c`, with `connect()` and `accept()` wrapped to set `SO_NOSIGPIPE` (Darwin has no `MSG_NOSIGNAL`, so a send to a closed peer would otherwise kill the app); its own `ssl_socket.c` does TLS with mbedTLS, because iOS has no OpenSSL |
+| `hal-console-darwin` | `picoruby-io-console` | iOS and watchOS | no-TTY functions: `raw?` is false, `echo?` is true, and the mode setters do nothing, because an app's stdin is not a terminal |
 | `hal-ble-darwin` | `picoruby-ble` | BLE configs on iOS and macOS | the CoreBluetooth port; its Swift package is `mrbgems/hal-ble-darwin/ext` |
 | `hal-cyw43-darwin` | `picoruby-cyw43` | BLE configs on iOS and macOS | no-op CYW43 functions, so `CYW43.init` succeeds: `picoruby-ble` depends on `picoruby-cyw43` on every build except ESP32, and Apple platforms have no CYW43 chip |
 
 Every other gem uses upstream's `ports/posix` unchanged (rng, mbedtls, random,
-io-console, env, ...).
+env, ...).
 
 ### Darwin is a POSIX platform
 

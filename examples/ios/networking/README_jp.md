@@ -51,7 +51,7 @@ mbedTLSが検証に使えるPEMのCAバンドルを積んでいないため、�
 
 `build_config/r2p2-picoruby-ios-net-{sim,device}.rb`は[repl](../repl/README_jp.md)
 と同じフルREPLのgembox集合（`mruby-posix` + `core` + `stdlib` + `shell`）に
-`picoruby-net-http`、`hal-machine-darwin`、`hal-socket-darwin`を足したものです。したがってここの`app.rb`はRubyの表面を丸ごと
+`picoruby-net-http`、`hal-machine-darwin`、`hal-console-darwin`、`hal-socket-darwin`を足したものです。したがってここの`app.rb`はRubyの表面を丸ごと
 使えます。BLE系やセンサ系のexampleが動く縮小版とは違います。
 
 ## 依存

@@ -49,4 +49,5 @@ MRuby::CrossBuild.new("watchos-sim") do |conf|
   # explicitly.
   conf.gem core: "picoruby-machine"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
 end

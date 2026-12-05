@@ -105,12 +105,13 @@ mrubyは、gemの選択済みportを`hal-<short>-<name>`という名前のgemで
 | provider gem | portを置き換える対象 | 使われる場所 | 内容 |
 |---|---|---|---|
 | `hal-machine-darwin` | `picoruby-machine` | iOS、watchOS、`rake smoke`の裏のホストビルド | upstreamの`ports/posix/machine.c`を、`gethostuuid()`の呼び出しを改名してコンパイルする（この呼び出しはiOSとwatchOSで使えないため、そこでは`Machine.unique_id`がnilを返す）。`picorb_hal_init`を持たない独自の`hal.c`を同梱する。mruby task HALは`bridge/task_hal_ios.c`が所有するため |
-| `hal-socket-darwin` | `picoruby-socket` | iOSのnetworking | upstreamの`ports/posix`のsocketソースを`ssl_socket.c`を除いてコンパイルする。独自の`ssl_socket.c`がmbedTLSでTLSを行う。iOSにOpenSSLが無いため |
+| `hal-socket-darwin` | `picoruby-socket` | iOSのnetworking | upstreamの`ports/posix`のsocketソースを`ssl_socket.c`を除いてコンパイルし、`connect()`と`accept()`を包んで`SO_NOSIGPIPE`を付ける（Darwinには`MSG_NOSIGNAL`が無く、閉じた相手への送信がアプリを落とすため）。独自の`ssl_socket.c`がmbedTLSでTLSを行う。iOSにOpenSSLが無いため |
+| `hal-console-darwin` | `picoruby-io-console` | iOS、watchOS | TTYが無い前提の関数を提供する。`raw?`はfalse、`echo?`はtrueを返し、モードの設定は何もしない。アプリのstdinは端末ではないため |
 | `hal-ble-darwin` | `picoruby-ble` | iOSとmacOSのBLE設定 | CoreBluetoothのport。Swift packageは`mrbgems/hal-ble-darwin/ext` |
 | `hal-cyw43-darwin` | `picoruby-cyw43` | iOSとmacOSのBLE設定 | 何もしないCYW43関数を提供し、`CYW43.init`が成功する。`picoruby-ble`はESP32以外のすべてのビルドで`picoruby-cyw43`に依存するが、AppleプラットフォームにはCYW43チップが無いため |
 
 それ以外のgemはすべて、upstreamの`ports/posix`をそのまま使います（rng、mbedtls、
-random、io-console、envなど）。
+random、envなど）。
 
 ### darwinはPOSIXプラットフォーム
 

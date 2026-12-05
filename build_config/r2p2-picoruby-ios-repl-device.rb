@@ -65,4 +65,5 @@ MRuby::CrossBuild.new("ios-repl-device") do |conf|
   conf.gembox "stdlib"
   conf.gembox "shell"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
 end
