@@ -17,10 +17,10 @@ def build_config_path(config)
   File.absolute_path(config, File.join(ROOT, "build_config"))
 end
 
-# What a build/<name>/ directory was produced from: the picoruby tree it
-# compiled and the build_config that drove it. build_config files are
-# self-contained (none require another), so the config's own digest is the whole
-# story for the config side.
+def repo_files(*pathspecs)
+  IO.popen(["git", "-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *pathspecs], &:read).split("\0")
+end
+
 def build_stamp(config)
   cfg = build_config_path(config)
   sha = if File.directory?(File.join(PICORUBY_SRC, ".git"))
@@ -28,7 +28,10 @@ def build_stamp(config)
         else
           ""
         end
-  Digest::SHA256.hexdigest("#{sha}\n#{Digest::SHA256.file(cfg).hexdigest}")
+  gem_dirs = repo_files(":(glob)mrbgems/**/mrbgem.rake", ":(glob)examples/**/mrbgem.rake").map { |f| File.dirname(f) }
+  gems = repo_files(*gem_dirs).sort.select { |f| File.file?(File.join(ROOT, f)) }
+                              .map { |f| "#{f} #{Digest::SHA256.file(File.join(ROOT, f)).hexdigest}" }
+  Digest::SHA256.hexdigest([sha, Digest::SHA256.file(cfg).hexdigest, *gems].join("\n"))
 end
 
 # mruby's compile rule rebuilds an object only when its .c is newer, so a
@@ -44,7 +47,7 @@ def invalidate_stale_build(config, build_name)
   dir   = File.join(BUILD_DIR, build_name)
   stamp = File.join(dir, ".r2p2-build-stamp")
   if File.directory?(dir) && (!File.file?(stamp) || File.read(stamp).strip != want)
-    puts "build/#{build_name}: picoruby or build_config changed since it was built — rebuilding from scratch"
+    puts "build/#{build_name}: picoruby, build_config or this repo's gems changed since it was built — rebuilding from scratch"
     rm_rf dir
   end
   want

@@ -45,10 +45,12 @@ source of truth。**このファイルにはREADMEに書いていないことだ
 - `mrbgems/hal-ble-darwin/ext/` はSwift package（virtual-peripheralのproject.ymlもここを参照する）。
   C sourceは `src/` に置く
 - **`build/<target>/` のstale化は `stage_libmruby` のstampが防ぐ。** compile ruleは `.c` の
-  mtimeしか見ないので、build_configを変えても `rake refresh` でvendor/picorubyを入れ替えても、
-  既存 `.o` が新しいsourceより新しければ何も再compileされず、lib taskは成功したと言いながら
-  前のarchiveをstageする。`stage_libmruby` は `build/<target>/.r2p2-build-stamp` に
-  「picorubyのSHA + build_configのdigest」を記録し、一致しなければdirごと捨てて再buildする。
+  mtimeしか見ないので、build_configやhal gemの `mrbgem.rake` / headerを変えても、`rake refresh` で
+  vendor/picorubyを入れ替えても、既存 `.o` が新しいsourceより新しければ何も再compileされず、
+  lib taskは成功したと言いながら前のarchiveをstageする。`stage_libmruby` は
+  `build/<target>/.r2p2-build-stamp` に「picorubyのSHA + build_configのdigest + 本repoのgem
+  （`mrbgems/` と `examples/` 配下で `mrbgem.rake` を持つdir）の全fileのdigest」を記録し、
+  一致しなければdirごと捨てて再buildする。
   stampを回避してbuildするpath（`recompile_arm64_32.rb` の直接起動など）を足すときは、
   stampの更新も一緒に足す
 - **AOTカーネル(`examples/ios/*/aot-kernel/`)のspinel/suppify pinは`.github/aot-pins.yml`が
