@@ -53,7 +53,7 @@ them from a path.
 
 `build_config/r2p2-picoruby-ios-net-{sim,device}.rb` builds the same full-REPL
 gembox set as [repl](../repl/README.md) — `mruby-posix` + `core` + `stdlib` +
-`shell` — plus `picoruby-net-http`, `hal-machine-darwin`, and `hal-socket-darwin`. So `app.rb` here has the whole Ruby surface
+`shell` — plus `picoruby-net-http`, `hal-machine-darwin`, `hal-console-darwin`, and `hal-socket-darwin`. So `app.rb` here has the whole Ruby surface
 to work with, not the reduced one the BLE and sensor examples run on.
 
 ## Dependencies
