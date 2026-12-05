@@ -107,7 +107,7 @@ loads each provider it needs with
 | Provider gem | Replaces the port of | Used by | What it does |
 |---|---|---|---|
 | `hal-machine-darwin` | `picoruby-machine` | iOS, watchOS, and the host build behind `rake smoke` | compiles upstream's `ports/posix/machine.c` with its `gethostuuid()` call renamed (the call is unavailable on iOS and watchOS, so `Machine.unique_id` returns nil there); ships its own `hal.c` without `picorb_hal_init`, because `bridge/task_hal_ios.c` owns the mruby task HAL |
-| `hal-socket-darwin` | `picoruby-socket` | iOS networking | compiles upstream's `ports/posix` socket sources except `ssl_socket.c`, with `connect()` and `accept()` wrapped to set `SO_NOSIGPIPE` (Darwin has no `MSG_NOSIGNAL`, so a send to a closed peer would otherwise kill the app); its own `ssl_socket.c` does TLS with mbedTLS, because iOS has no OpenSSL |
+| `hal-socket-darwin` | `picoruby-socket` | iOS networking and the macOS host build | compiles upstream's `ports/posix` socket sources with `connect()` and `accept()` wrapped to set `SO_NOSIGPIPE` (Darwin has no `MSG_NOSIGNAL`, so a send to a closed peer would otherwise kill the process); on iOS its own `tls/ssl_socket.c` replaces upstream's and does TLS with mbedTLS, because iOS has no OpenSSL, and the macOS host keeps upstream's OpenSSL one |
 | `hal-console-darwin` | `picoruby-io-console` | iOS and watchOS | no-TTY functions: `raw?` is false, `echo?` is true, and the mode setters do nothing, because an app's stdin is not a terminal |
 | `hal-ble-darwin` | `picoruby-ble` | BLE configs on iOS and macOS | the CoreBluetooth port; its Swift package is `mrbgems/hal-ble-darwin/ext` |
 | `hal-cyw43-darwin` | `picoruby-cyw43` | BLE configs on iOS and macOS | no-op CYW43 functions, so `CYW43.init` succeeds: `picoruby-ble` depends on `picoruby-cyw43` on every build except ESP32, and Apple platforms have no CYW43 chip |
@@ -271,6 +271,7 @@ tasks produce binaries instead of apps. Output lands in `./build/host/bin`.
 ```sh
 rake macos:check                                # Xcode CLT, brew openssl@3, Swift
 rake macos:build                                # ./build/host/bin/{r2p2,picoruby}
+rake macos:test                                 # macos:build, then check a send to a closed TCP peer
 rake macos:run                                  # the r2p2 shell
 rake macos:run APP=path/to.rb                   # run one Ruby file
 rake macos:single APP=examples/macos/ls/ls.rb   # a standalone binary with the script embedded
@@ -335,7 +336,7 @@ produce the same objects.
 
 **`rake regress`** is the whole sweep: `regress:unit`, then every example linked
 unsigned for a real device, then every example built for the Simulator, then the
-macOS host build. It runs each step in its own process, keeps going past a
+macOS host build and `macos:test`. It runs each step in its own process, keeps going past a
 failure, and reports once at the end with per-step logs under `build/regress/`.
 The device pass runs before the Simulator pass on purpose — both write the same
 `Vendor/lib/libmruby.a`, so the Simulator pass goes last and leaves every
@@ -447,7 +448,7 @@ R2P2-darwin/
                          ios:<example>:* / watchos:<example>:* /
                          ios:app:* / watchos:app:* / determinism:* /
                          clean / clobber
-  rakelib/macos.rake     macos:check / macos:build / macos:run / macos:single
+  rakelib/macos.rake     macos:check / macos:build / macos:test / macos:run / macos:single
   build_config/
     r2p2-picoruby-ios-<example>-{sim,device}.rb     per-example iOS cross-builds
     r2p2-picoruby-watchos-<example>-{sim,device}.rb watchOS cross-builds

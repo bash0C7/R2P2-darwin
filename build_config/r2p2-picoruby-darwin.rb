@@ -29,6 +29,7 @@ MRuby::Build.new do |conf|
   conf.gembox "stdlib"
   conf.gembox "shell"
   conf.gembox "networking"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-socket-darwin", __dir__)
   conf.gem core: "picoruby-shinonome"
   conf.gem core: "picoruby-bin-picoruby"
   conf.gem core: "picoruby-bin-r2p2"

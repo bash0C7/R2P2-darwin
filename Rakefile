@@ -882,7 +882,7 @@ end
 # finish before the Simulator sweep, and the Simulator sweep must run last —
 # that leaves every Vendor holding the arch `rake <example>:run` needs.
 desc "Full regression: unit tests, then device link checks, then Simulator builds, for every example"
-task regress: ["regress:unit", "regress:device", "regress:sim", "macos:build"]
+task regress: ["regress:unit", "regress:device", "regress:sim", "macos:test"]
 
 desc "Compile + run the bridge smoke test on the host"
 task smoke: "host:lib" do

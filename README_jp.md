@@ -105,7 +105,7 @@ mrubyは、gemの選択済みportを`hal-<short>-<name>`という名前のgemで
 | provider gem | portを置き換える対象 | 使われる場所 | 内容 |
 |---|---|---|---|
 | `hal-machine-darwin` | `picoruby-machine` | iOS、watchOS、`rake smoke`の裏のホストビルド | upstreamの`ports/posix/machine.c`を、`gethostuuid()`の呼び出しを改名してコンパイルする（この呼び出しはiOSとwatchOSで使えないため、そこでは`Machine.unique_id`がnilを返す）。`picorb_hal_init`を持たない独自の`hal.c`を同梱する。mruby task HALは`bridge/task_hal_ios.c`が所有するため |
-| `hal-socket-darwin` | `picoruby-socket` | iOSのnetworking | upstreamの`ports/posix`のsocketソースを`ssl_socket.c`を除いてコンパイルし、`connect()`と`accept()`を包んで`SO_NOSIGPIPE`を付ける（Darwinには`MSG_NOSIGNAL`が無く、閉じた相手への送信がアプリを落とすため）。独自の`ssl_socket.c`がmbedTLSでTLSを行う。iOSにOpenSSLが無いため |
+| `hal-socket-darwin` | `picoruby-socket` | iOSのnetworking、macOSのホストビルド | upstreamの`ports/posix`のsocketソースをコンパイルし、`connect()`と`accept()`を包んで`SO_NOSIGPIPE`を付ける（Darwinには`MSG_NOSIGNAL`が無く、閉じた相手への送信がプロセスを落とすため）。iOSでは独自の`tls/ssl_socket.c`がupstreamのものに代わり、mbedTLSでTLSを行う。iOSにOpenSSLが無いため。macOSのホストはupstreamのOpenSSL版を使う |
 | `hal-console-darwin` | `picoruby-io-console` | iOS、watchOS | TTYが無い前提の関数を提供する。`raw?`はfalse、`echo?`はtrueを返し、モードの設定は何もしない。アプリのstdinは端末ではないため |
 | `hal-ble-darwin` | `picoruby-ble` | iOSとmacOSのBLE設定 | CoreBluetoothのport。Swift packageは`mrbgems/hal-ble-darwin/ext` |
 | `hal-cyw43-darwin` | `picoruby-cyw43` | iOSとmacOSのBLE設定 | 何もしないCYW43関数を提供し、`CYW43.init`が成功する。`picoruby-ble`はESP32以外のすべてのビルドで`picoruby-cyw43`に依存するが、AppleプラットフォームにはCYW43チップが無いため |
@@ -255,6 +255,7 @@ macOSではpicorubyは組み込みVMではなくネイティブに動くため�
 ```sh
 rake macos:check                                # Xcode CLT / brew openssl@3 / Swift
 rake macos:build                                # ./build/host/bin/{r2p2,picoruby}
+rake macos:test                                 # macos:build後、閉じたTCPの相手への送信を確かめる
 rake macos:run                                  # r2p2 シェル
 rake macos:run APP=path/to.rb                   # Ruby ファイルを1つ実行
 rake macos:single APP=examples/macos/ls/ls.rb   # スクリプトを埋め込んだ単一バイナリ
@@ -315,7 +316,7 @@ SimulatorはUDID（`SIM_UDID`。既定値はRakefile内のiPhone 16e）で固定
 ハッシュが一致すれば、同じ入力が本当に同じオブジェクトを産んだということです。
 
 **`rake regress`**が全体の横断確認です。`regress:unit`、全exampleのdevice向け
-無署名リンク、全exampleのSimulatorビルド、macOSホストビルドの順に回します。各stepを
+無署名リンク、全exampleのSimulatorビルド、macOSホストビルドと`macos:test`の順に回します。各stepを
 別プロセスで実行し、失敗しても止まらず最後にまとめて報告します。step単位のlogは
 `build/regress/`に残ります。device passをSimulator passより先に置いてあるのは意図的で、
 両者が同じ`Vendor/lib/libmruby.a`へ書き込むため、最後に走るSimulator passが
@@ -424,7 +425,7 @@ R2P2-darwin/
                          ios:<example>:* / watchos:<example>:* /
                          ios:app:* / watchos:app:* / determinism:* /
                          clean / clobber
-  rakelib/macos.rake     macos:check / macos:build / macos:run / macos:single
+  rakelib/macos.rake     macos:check / macos:build / macos:test / macos:run / macos:single
   build_config/
     r2p2-picoruby-ios-<example>-{sim,device}.rb     example ごとの iOS クロスビルド
     r2p2-picoruby-watchos-<example>-{sim,device}.rb watchOS クロスビルド

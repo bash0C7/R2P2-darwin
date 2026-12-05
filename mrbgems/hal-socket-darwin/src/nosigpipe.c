@@ -1,4 +1,5 @@
 #include <sys/socket.h>
+#include "mruby.h"
 #undef connect
 #undef accept
 
@@ -22,4 +23,14 @@ int
 picorb_darwin_accept(int fd, struct sockaddr *addr, socklen_t *len)
 {
   return nosigpipe(accept(fd, addr, len));
+}
+
+void
+mrb_hal_socket_darwin_gem_init(mrb_state *mrb)
+{
+}
+
+void
+mrb_hal_socket_darwin_gem_final(mrb_state *mrb)
+{
 }
