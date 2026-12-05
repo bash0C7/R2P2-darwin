@@ -38,10 +38,8 @@ PLIST
 
 if [ "$ONLY" = all ] || [ "$ONLY" = vm ]; then
   cd "$DARWIN_ROOT"
-  export LDFLAGS="-L$(brew --prefix openssl@3)/lib"
-  export CFLAGS="-I$(brew --prefix openssl@3)/include"
-  MRUBY_CONFIG="$DARWIN_ROOT/build_config/darwin-ble-test.rb" rake
-  bundle_it PicoRubyBLE "$DARWIN_ROOT/build/darwin-ble-test/bin/picoruby" \
+  MRUBY_CONFIG="$DARWIN_ROOT/build_config/r2p2-picoruby-darwin-ble.rb" rake macos:build
+  bundle_it PicoRubyBLE "$DARWIN_ROOT/build/host/bin/picoruby" \
             com.bash0c7.picorubyble picoruby-bin
 fi
 
