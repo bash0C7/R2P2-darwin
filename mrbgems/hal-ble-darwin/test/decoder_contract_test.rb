@@ -4,7 +4,7 @@
 # are the exact ones the Swift builders emit, so this closes the loop
 # Swift-bytes -> decoder.
 #
-#   build/host/bin/picoruby \
+#   build/r2p2-picoruby-darwin-ble/host/bin/picoruby \
 #     mrbgems/hal-ble-darwin/test/decoder_contract_test.rb
 
 require "picotest"

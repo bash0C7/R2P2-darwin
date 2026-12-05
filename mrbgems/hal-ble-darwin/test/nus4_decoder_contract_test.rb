@@ -6,7 +6,7 @@
 # does not. Packet vectors contributed by the stackchan-picoruby session
 # (2026-09-29), ported to the BTstack 1.6+ layout the Swift builders emit.
 #
-#   build/host/bin/picoruby \
+#   build/r2p2-picoruby-darwin-ble/host/bin/picoruby \
 #     mrbgems/hal-ble-darwin/test/nus4_decoder_contract_test.rb
 
 class TBLE < BLE

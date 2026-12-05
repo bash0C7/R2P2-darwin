@@ -6,8 +6,8 @@ PicoRubyで書いた、カレントディレクトリの`ls`風リスティン�
 1つの自己完結した実行ファイルに埋め込む`rake macos:single`のデモスクリプトです。
 
 ```sh
-rake macos:single APP=examples/macos/ls/ls.rb   # -> ./build/host/bin/ls
-./build/host/bin/ls
+rake macos:single APP=examples/macos/ls/ls.rb   # -> ./build/r2p2-picoruby-darwin-single/host/bin/ls
+./build/r2p2-picoruby-darwin-single/host/bin/ls
 ```
 
 できあがるバイナリはVMとgemとスクリプトのバイトコードを抱えており、picorubyの

@@ -7,8 +7,8 @@ demo script for `rake macos:single`, which embeds a Ruby file into one
 standalone executable:
 
 ```sh
-rake macos:single APP=examples/macos/ls/ls.rb   # -> ./build/host/bin/ls
-./build/host/bin/ls
+rake macos:single APP=examples/macos/ls/ls.rb   # -> ./build/r2p2-picoruby-darwin-single/host/bin/ls
+./build/r2p2-picoruby-darwin-single/host/bin/ls
 ```
 
 The resulting binary carries the VM, the gems, and the script's bytecode; it

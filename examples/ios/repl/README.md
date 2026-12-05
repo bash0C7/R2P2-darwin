@@ -40,10 +40,11 @@ ContentView (TextEditor + Run)
   string. A NULL return — allocation or VM setup failure — is displayed as
   `(VM failed to start)`.
 
-The app also runs once on appear, so a fresh launch already shows the result of
-the default snippet without a tap. That is what makes
-`rake ios:repl:observe` able to check for `hello 3` in a launch's console
-output.
+The editor starts with a benchmark snippet that compares an interpreted kernel,
+its AOT build, and a GPU kernel, and prints `parity: ALL OK` when the three agree.
+The app runs it once on appear, so a fresh launch shows its result without a
+tap, and `rake ios:repl:observe` checks a launch's console output for
+`parity: ALL OK`.
 
 ## Files
 

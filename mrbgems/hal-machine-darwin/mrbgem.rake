@@ -9,12 +9,9 @@ MRuby::Gem::Specification.new('hal-machine-darwin') do |spec|
   spec.cc.flags << "-include" << "#{dir}/src/gethostuuid.h"
 
   posix = "#{MRUBY_ROOT}/mrbgems/picoruby-machine/ports/posix"
+  spec.cc.define_rules("#{build_dir}/posix", posix)
   Dir.glob("#{posix}/*.c").reject { |src| File.basename(src) == "hal.c" }.each do |src|
-    obj = objfile("#{build_dir}/posix/#{File.basename(src, '.c')}")
-    spec.objs << obj
-    file obj => src do |t|
-      spec.cc.run t.name, t.prerequisites.first
-    end
+    spec.objs << objfile("#{build_dir}/posix/#{File.basename(src, '.c')}")
   end
 
   def spec.setup_compilers

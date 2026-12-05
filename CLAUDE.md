@@ -25,7 +25,9 @@ source of truth。**このファイルにはREADMEに書いていないことだ
 - **`hal-*-darwin` は置き換えるportを丸ごと引き受ける。** mrubyは対象gemのportのobjを全部外すので、
   posix portが提供するsymbolを全部持ち、portが `include/` で公開するheaderも同じ名前で持つ。
   upstreamのposix sourceがそのまま動くものは写さず、`mrbgem.rake` からupstreamのpathでcompileする
-  （globで拾い、置き換えるfileだけを外す）
+  （globで拾い、置き換えるfileだけを外す）。ruleは手書きのfile taskでなく
+  `spec.cc.define_rules("#{build_dir}/posix", <upstreamのports/posixのdir>)`で張り、
+  sourceの`.c`のmtimeとheaderの`.d` fileによる再compileの判定をmrubyに任せる
 - **hal gemの `setup_compilers` の上書きは暫定。** picorubyのPOSIX hook（`lib/picoruby/gem.rb`）が、
   mrubyが外した対象gemの `ports/posix` をlibmrubyに足し直すのを取り除いている。hookが
   `conf.ports` に従うようになったら消す
@@ -44,15 +46,20 @@ source of truth。**このファイルにはREADMEに書いていないことだ
 - `picoruby-mruby/mrbgem.rake` を変えたら `build_config/recompile_arm64_32.rb` も追従する
 - `mrbgems/hal-ble-darwin/ext/` はSwift package（virtual-peripheralのproject.ymlもここを参照する）。
   C sourceは `src/` に置く
-- **`build/<target>/` のstale化は `stage_libmruby` のstampが防ぐ。** compile ruleは `.c` の
-  mtimeしか見ないので、build_configやhal gemの `mrbgem.rake` / headerを変えても、`rake refresh` で
-  vendor/picorubyを入れ替えても、既存 `.o` が新しいsourceより新しければ何も再compileされず、
-  lib taskは成功したと言いながら前のarchiveをstageする。`stage_libmruby` は
-  `build/<target>/.r2p2-build-stamp` に「picorubyのSHA + build_configのdigest + 本repoのgem
-  （`mrbgems/` と `examples/` 配下で `mrbgem.rake` を持つdir）の全fileのdigest」を記録し、
-  一致しなければdirごと捨てて再buildする。
-  stampを回避してbuildするpath（`recompile_arm64_32.rb` の直接起動など）を足すときは、
+- **`build/<target>/`のstale化は`stage_libmruby`のstampが防ぐ。** mrubyはsourceのmtime、`.d`のheader、
+  gem自身の`mrbgem.rake`、compile flagの変化を追うが、gemのfileの足し引き、`define_rules`で張った
+  upstreamのdirに対する`mrbgem.rake`の変更、`rake refresh`で既存`.o`より古いmtimeのsourceに
+  入れ替わったことは追えない。そのときlib taskは成功したと言いながら前のarchiveをstageする。
+  `stage_libmruby`は`build/<target>/.r2p2-build-stamp`に「picorubyのSHA + build_configのdigest +
+  本repoのgem（`mrbgems/`と`examples/`配下で`mrbgem.rake`を持つdir）の`mrbgem.rake`全部のdigest +
+  それらのgemのfile pathの一覧」を記録し、一致しなければdirごと捨てて再buildする。
+  gemのsourceとheaderの中身はstampに入れず、mrubyに追わせる。
+  stampを回避してbuildするpath（`recompile_arm64_32.rb`の直接起動など）を足すときは、
   stampの更新も一緒に足す
+- **`rake setup`がprism templateを生成し直すのは、`include/prism/ast.h`が無いか、`templates/`か
+  `config.yml`のほうが新しいcopyだけ。** 毎回生成すると、`ast.h`をincludeするobjectが毎回compileし直される。
+  `rake refresh`は、vendor/picorubyのsubmoduleに加えてtop levelも`git clean -ffdx`し、
+  全copyのprism templateを生成し直す
 - **AOTカーネル(`examples/ios/*/aot-kernel/`)のspinel/suppify pinは`.github/aot-pins.yml`が
   単一source of truth。** 個別のci.yml stepやRakefileにrefをハードコードしない。追従・更新は
   `rake aot:*`（`rakelib/aot.rake`）と`aot-pin-refresh` skill(`.claude/skills/aot-pin-refresh/`)
@@ -96,9 +103,12 @@ Swift / Xcode projectのbuild・Simulatorと実機の起動・log取得はこち
 `rake ios:<name>:observe`（挙動）。実機の挙動は実機で実証するまで「動いた」と書かない。
 実機・実serviceが使えないなら、その旨を1行報告して完了宣言を保留する。
 
-全exampleの横断確認は `rake regress`（unit → 全example device link → 全example Simulator build）。
-step単位のlogは `build/regress/` に残り、失敗しても最後まで走ってからまとめて落ちる。
-1 exampleだけなら `EXAMPLE=ios:torch rake regress:one`。CIでは
+全exampleの横断確認は`rake regress`。unit stepと、各exampleの`gen` → `device:lib` → `device:check` →
+`lib` → `build` → `observe`を1回の並列実行で回し（mrubyのbuildは直列、xcodebuildは最大2つ、observeは
+iPhoneとwatchのSimulatorごとに直列）、失敗したstepの後続はSKIPになる。ただし`lib`は`device:check`の
+成否を問わず、その終了を待って始まる（device用archiveを`Vendor`に残さないため）。step単位のlogは`build/regress/`に残り、失敗かSKIPが
+あれば最後にまとめて落ちる。1 exampleだけなら`rake <example>:verify`（そのexampleの`test_*.rb`を含む）か
+`EXAMPLE=ios:torch rake regress:one`。CIでは
 `.github/workflows/regression.yml` が同じ `regress:one` をexampleごとに並列で回す（週次 + 手動）。
 matrixは `rake regress:examples` から作るので、exampleを足してもworkflowの編集は要らない。
 

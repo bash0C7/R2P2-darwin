@@ -186,6 +186,8 @@ rake ios:torch:all            # 上記4つを順に実行
 
 rake ios:torch:device:all     # 接続済み・署名済み iPhone に対する同じパイプライン
 rake ios:torch:device:check   # 署名なしで generic device 向けにリンク（実機不要）
+
+rake ios:torch:verify         # そのexampleのtest_*.rb、device linkチェック、Simulatorビルドとobserveを1回の並列実行で
 ```
 
 全タスクとその説明は`rake -T`で一覧できます。
@@ -198,9 +200,9 @@ picoruby、ビルドヘルパー）としてだけ使えます。`ios:app:*`と`
 ここのタスクを起動します。
 
 ```sh
-rake ios:app:{lib,gen,build,run,all,observe}
+rake ios:app:{lib,gen,build,run,all,observe,verify}
 rake ios:app:device:{lib,build,check,run,all}
-rake watchos:app:{lib,gen,build,run,all}
+rake watchos:app:{lib,gen,build,run,all,verify}
 rake watchos:app:device:{lib,build,check,run,all}
 ```
 
@@ -213,7 +215,7 @@ rake watchos:app:device:{lib,build,check,run,all}
 | `MRUBY_CONFIG` | Simulator用`lib`のビルド設定の絶対パス |
 | `MRUBY_CONFIG_DEVICE` | `device:lib`のビルド設定の絶対パス |
 | `APP_GOLDEN` | `ios:app:observe`のみ。正常起動が出力する部分文字列 |
-| `APP_LAUNCH_ARGS` | `device:run`のみ。起動するプロセスへ渡す引数（shell分割） |
+| `APP_LAUNCH_ARGS` | `ios:app:observe`と`device:run`のみ。起動するプロセスへ渡す引数（shell分割） |
 | `APP_CONSOLE` | `device:run`のみ。`1`でconsole起動に`--terminate-existing`を足し、動いているものを置き換えてプロセス終了時にタスクが戻る |
 
 タスクは必要な変数が未設定なら、その名前を出して止まります。`lib`と`device:lib`は
@@ -224,6 +226,10 @@ rake watchos:app:device:{lib,build,check,run,all}
 `${R2P2_DARWIN}/build/ios-<name>-sim/include`として参照します。
 
 アプリの`app.rb`はdispatcherを定数`App`に代入し、`vm_call`は各メソッドをそこへ送ります。
+
+`ios:app:verify`と`watchos:app:verify`は、アプリを1回の並列実行で検証します。
+`$APP_DIR`の`test_*.rb`と、順に`gen`、`device:lib`、`device:check`、`lib`、`build`を
+走らせます。`ios:app:verify`は`APP_GOLDEN`が設定されていれば`ios:app:observe`も足します。
 
 ## 実機で動かす
 
@@ -250,11 +256,12 @@ device系タスクは自動署名でビルドします。最初の実機ビル�
 ## macOSホスト
 
 macOSではpicorubyは組み込みVMではなくネイティブに動くため、ホスト側タスクは
-アプリではなくバイナリを産出します。出力先は`./build/host/bin`です。
+アプリではなくバイナリを産出します。既定の設定（`r2p2-picoruby-darwin.rb`）の出力先は
+`./build/host`、それ以外の設定の出力先は`./build/<設定のbasename>/host`です。
 
 ```sh
 rake macos:check                                # Xcode CLT / brew openssl@3 / Swift
-rake macos:build                                # ./build/host/bin/{r2p2,picoruby}
+rake macos:build                                # ./build/host/bin/{r2p2,picoruby}（既定の設定）
 rake macos:test                                 # macos:build後、閉じたTCPの相手への送信を確かめる
 rake macos:run                                  # r2p2 シェル
 rake macos:run APP=path/to.rb                   # Ruby ファイルを1つ実行
@@ -266,11 +273,13 @@ rake macos:single APP=examples/macos/ls/ls.rb   # スクリプトを埋め込ん
 ます。`r2p2-picoruby-darwin.rb`がホストのベース、
 `r2p2-picoruby-darwin-ble.rb`がpicoruby-ble、hal-ble-darwin、hal-cyw43-darwin、
 picoruby-picotestを足したもの、
-`r2p2-picoruby-darwin-single.rb`が`macos:single`の裏で使われます。
+`r2p2-picoruby-darwin-single.rb`が`macos:single`の裏で使われ、そのバイナリは
+`./build/r2p2-picoruby-darwin-single/host/bin/<name>`に出ます。BLE設定の出力先は
+`./build/r2p2-picoruby-darwin-ble/host`です。
 
-BLE設定でビルドしたバイナリは、`./build/host/bin/picoruby`を直接実行する形では
-動きません。macOSのTCCは、`NSBluetoothAlwaysUsageDescription`を宣言したアプリ
-バンドルからLaunchServices経由で起動されたのでないプロセスのCoreBluetooth呼び
+BLE設定でビルドしたバイナリは、`./build/r2p2-picoruby-darwin-ble/host/bin/picoruby`を
+直接実行する形では動きません。macOSのTCCは、`NSBluetoothAlwaysUsageDescription`を
+宣言したアプリバンドルからLaunchServices経由で起動されたのでないプロセスのCoreBluetooth呼び
 出しを、署名済み・許可済みであっても例外なく`SIGABRT`で落とします。本リポジトリ
 はバイナリを産出するところまでを担い、それをバンドル化して`open -a`で起動する
 のは利用側の責務です。実例は
@@ -281,26 +290,33 @@ BLE設定でビルドしたバイナリは、`./build/host/bin/picoruby`を直�
 
 安いものから順に並べます。
 
-**`rake smoke`**は`build_config/r2p2-picoruby-host.rb`でpicorubyをホスト
-ビルドし（全iOS設定が出発点とする共通のgem集合とport chainを同じく持ちます）、
-`bridge/smoke_test.c`をリンクして実行します。ブリッジと
-`hal-machine-darwin`に対する高速なgateです。**`rake regress:unit`**はこれと
-各exampleの単体テスト`test_*.rb`をまとめたもので、CIが毎push・毎pull requestで
-回しているのはこちらです。
+**`rake smoke`**は`build_config/r2p2-picoruby-host.rb`でpicorubyを
+`build/r2p2-picoruby-host/host`へホストビルドし（全iOS設定が出発点とする共通の
+gem集合とport chainを同じく持ちます）、`bridge/smoke_test.c`をリンクして実行
+します。ブリッジと`hal-machine-darwin`に対する高速なgateです。
+
+**`rake regress:unit`**はCIが毎push・毎pull requestで回しているタスクです。
+次を並列に実行します。`examples/**/test_*.rb`と`rakelib/test_*.rb`のすべてを
+CRubyで。`Tests/`を持つ`mrbgems/*/ext`（`hal-ble-darwin`）ごとの
+`swift test --parallel`。ブリッジのsmoke test。`macos:test`。BLE設定の
+`macos:build`と、そのバイナリで走らせる`mrbgems/*/test/*_contract_test.rb`の
+すべて。
 
 **`rake ios:<name>:device:check`**はdevice用アプリを署名なしでリンクし、
 Simulatorビルドやホストビルドでは通ってしまうdevice SDK禁止事項を捕まえます。
 
-**`rake ios:<name>:observe`**は振る舞いのgateです。ビルド済みアプリを固定した
-Simulator上で`OBSERVE_N`回（既定5回）起動し、各runを分類します。
+**`rake ios:<name>:observe`**と**`rake watchos:led:observe`**は振る舞いのgateです。
+どちらも選んだSimulatorを自分で起動し、ビルド済みアプリをそこで`OBSERVE_N`回
+（既定5回）起動して、各runを分類します。すべてのrunがOKでなければタスクは失敗します。
 
 - *OK* — そのexampleの期待行が出力に現れ、かつ新規クラッシュレポートが無い。
   期待行はexampleごとにRakefileの`IOS_EXAMPLES`表で宣言しています（replなら
-  `hello 3`、torchなら`[Torch] VM opened`）。
+  `parity: ALL OK`、torchなら`[Torch] VM starting`）。`watchos:led:observe`は
+  watchOS Simulator上で`[WatchLEDToggle] VM opened`を期待します。torchの
+  observeはアプリを`--autorun`付きで起動し、アプリは`app.rb`を起動時に実行します。
 - *CRASH* — アプリのプロセス名を持つ新しい`.ips`レポート、または既知の
   クラッシュ署名が出力に現れた。
-- *RUBY_ERROR* — 起動時にRubyのバックトレースが出た。この場合VMは開いたまま
-  なので、そうでなければ期待行が出てしまい見逃す。
+- *RUBY_ERROR* — コンソール出力にRubyのバックトレースか`vm_open returned NULL`がある。
 
 runの結果が割れた場合、タスクはNON-DETERMINISTICとしてabortします。ビルドの
 外側の何かが結果に影響しているということです。生ログは`build/observe/`に落ち、
@@ -315,13 +331,25 @@ SimulatorはUDID（`SIM_UDID`。既定値はRakefile内のiPhone 16e）で固定
 比較します（コードに関係なく毎回変わる`ar`ヘッダのタイムスタンプは無視）。
 ハッシュが一致すれば、同じ入力が本当に同じオブジェクトを産んだということです。
 
-**`rake regress`**が全体の横断確認です。`regress:unit`、全exampleのdevice向け
-無署名リンク、全exampleのSimulatorビルド、macOSホストビルドと`macos:test`の順に回します。各stepを
-別プロセスで実行し、失敗しても止まらず最後にまとめて報告します。step単位のlogは
-`build/regress/`に残ります。device passをSimulator passより先に置いてあるのは意図的で、
-両者が同じ`Vendor/lib/libmruby.a`へ書き込むため、最後に走るSimulator passが
-`rake <example>:run`の期待するarchを各exampleに残します。1 exampleだけなら
-`EXAMPLE=ios:torch rake regress:one`です。`.github/workflows/regression.yml`は同じ
+**`rake <example>:verify`**は1つのexampleを1回の並列実行で検証します。そのexampleの
+`test_*.rb`、device linkチェック、Simulatorビルド、observeを走らせます。各example
+namespace（`ios:repl`、`ios:vperiph`、`ios:torch`、`ios:tiltsynth`、`ios:net`、
+`watchos:led`）にあります。
+
+**`rake regress`**は、別プロセスのstepを1回の並列実行で回す全体の横断確認です。
+`regress:unit`のstepと、各exampleについて`gen`、`device:lib`、`device:check`、
+`lib`、`build`、`observe`をこの順に走らせます（`observe`はobserveタスクを持つ
+exampleだけ）。mrubyのビルドは1つずつ、`xcodebuild`のstepは同時に最大2つ、
+observeはiPhoneのSimulatorとwatchOSのSimulatorでそれぞれ1つずつ走り、それ以外は
+並行して走ります。各stepは`PASS`、`FAIL`、`SKIP`のいずれかを所要時間とともに
+表示します。`lib`は`device:check`の成否にかかわらず、その終了後に始まります。それ以外の
+stepが失敗すると、そのexampleの後続stepは`SKIP`になります。step単位のlogは
+`build/regress/<step>.log`です。最後に
+`N/M passed in Xs`を出力し、失敗またはskipされたstepがあれば失敗で終わります。
+`rake regress:device`は全exampleの`gen`、`device:lib`、`device:check`を、
+`rake regress:sim`は`gen`、`lib`、`build`、`observe`を走らせます。
+`EXAMPLE=ios:torch rake regress:one`は1つのexampleの全stepを走らせます。
+`.github/workflows/regression.yml`は同じ
 taskをexampleごとに並列で回します（週次 + 手動）。matrixは`rake regress:examples`から
 組み立てるので、Rakefileにexampleを足せばworkflowを触らずCIにも載ります。
 

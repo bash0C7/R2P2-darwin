@@ -187,6 +187,8 @@ rake ios:torch:all            # all four, in order
 
 rake ios:torch:device:all     # the same pipeline against a connected, signed iPhone
 rake ios:torch:device:check   # link for a generic device without signing (no hardware needed)
+
+rake ios:torch:verify         # the example's test_*.rb, device link check, Simulator build and observe, in one parallel run
 ```
 
 `rake -T` lists every task with its description.
@@ -199,9 +201,9 @@ platform: the bridge, the vendored picoruby, and the build helpers. The
 repository's Rakefile sets the environment and invokes them here.
 
 ```sh
-rake ios:app:{lib,gen,build,run,all,observe}
+rake ios:app:{lib,gen,build,run,all,observe,verify}
 rake ios:app:device:{lib,build,check,run,all}
-rake watchos:app:{lib,gen,build,run,all}
+rake watchos:app:{lib,gen,build,run,all,verify}
 rake watchos:app:device:{lib,build,check,run,all}
 ```
 
@@ -214,7 +216,7 @@ rake watchos:app:device:{lib,build,check,run,all}
 | `MRUBY_CONFIG` | absolute path of the build config for the Simulator `lib` |
 | `MRUBY_CONFIG_DEVICE` | absolute path of the build config for `device:lib` |
 | `APP_GOLDEN` | `ios:app:observe` only: the substring an OK launch prints |
-| `APP_LAUNCH_ARGS` | `device:run` only: arguments passed to the launched process (shell-split) |
+| `APP_LAUNCH_ARGS` | `ios:app:observe` and `device:run` only: arguments passed to the launched process (shell-split) |
 | `APP_CONSOLE` | `device:run` only: `1` adds `--terminate-existing` to the console launch, so a running copy is replaced and the task returns when the process exits |
 
 A task aborts naming the first variable it needs that is unset. `lib` and
@@ -227,6 +229,11 @@ root, so the app's `project.yml` refers to this tree as
 
 The app's `app.rb` assigns its dispatcher to the constant `App`; `vm_call`
 sends each method to it.
+
+`ios:app:verify` and `watchos:app:verify` check the app in one parallel run:
+`$APP_DIR`'s `test_*.rb` and, in order, `gen`, `device:lib`, `device:check`,
+`lib` and `build`. `ios:app:verify` adds `ios:app:observe` when `APP_GOLDEN` is
+set.
 
 ## Running on a device
 
@@ -266,11 +273,13 @@ archive — without a signing session.
 ## macOS host
 
 On macOS, picoruby runs natively rather than as an embedded VM, so the host
-tasks produce binaries instead of apps. Output lands in `./build/host/bin`.
+tasks produce binaries instead of apps. The default config
+(`r2p2-picoruby-darwin.rb`) builds into `./build/host`; every other config
+builds into `./build/<config basename>/host`.
 
 ```sh
 rake macos:check                                # Xcode CLT, brew openssl@3, Swift
-rake macos:build                                # ./build/host/bin/{r2p2,picoruby}
+rake macos:build                                # ./build/host/bin/{r2p2,picoruby} for the default config
 rake macos:test                                 # macos:build, then check a send to a closed TCP peer
 rake macos:run                                  # the r2p2 shell
 rake macos:run APP=path/to.rb                   # run one Ruby file
@@ -282,13 +291,15 @@ because the host build pulls in the networking gembox. `MRUBY_CONFIG` selects
 the build config: `r2p2-picoruby-darwin.rb` is the host base,
 `r2p2-picoruby-darwin-ble.rb` adds picoruby-ble, hal-ble-darwin,
 hal-cyw43-darwin, and picoruby-picotest, and
-`r2p2-picoruby-darwin-single.rb` backs `macos:single`.
+`r2p2-picoruby-darwin-single.rb` backs `macos:single`, whose binary lands in
+`./build/r2p2-picoruby-darwin-single/host/bin/<name>`. The BLE config builds
+into `./build/r2p2-picoruby-darwin-ble/host`.
 
 A binary built with the BLE config cannot be run by executing
-`./build/host/bin/picoruby` directly. macOS TCC aborts (`SIGABRT`) any
-CoreBluetooth call from a process that LaunchServices did not start out of an
-app bundle declaring `NSBluetoothAlwaysUsageDescription` — signing and prior
-authorization make no difference. This repository produces the binary; wrapping
+`./build/r2p2-picoruby-darwin-ble/host/bin/picoruby` directly. macOS TCC
+aborts (`SIGABRT`) any CoreBluetooth call from a process that LaunchServices
+did not start out of an app bundle declaring `NSBluetoothAlwaysUsageDescription`
+— signing and prior authorization make no difference. This repository produces the binary; wrapping
 it in such a bundle and launching it with `open -a` belongs to the consumer.
 [stackchan-picoruby's `pc/stackchan-pico`](https://github.com/bash0C7/stackchan-picoruby/tree/main/pc/stackchan-pico)
 is a worked example.
@@ -298,26 +309,35 @@ is a worked example.
 The checks, from cheapest to most involved.
 
 **`rake smoke`** builds picoruby for the host with
-`build_config/r2p2-picoruby-host.rb` — the same core gem set and the same port
-chain every iOS config starts from — links `bridge/smoke_test.c` against it, and
-runs it. This is the fast gate on the bridge and on `hal-machine-darwin`.
-**`rake regress:unit`** wraps it together with every example's standalone
-`test_*.rb`, and that pair is what CI runs on every push and pull request.
+`build_config/r2p2-picoruby-host.rb` into `build/r2p2-picoruby-host/host` — the
+same core gem set and the same port chain every iOS config starts from — links
+`bridge/smoke_test.c` against it, and runs it. This is the fast gate on the
+bridge and on `hal-machine-darwin`.
+
+**`rake regress:unit`** is what CI runs on every push and pull request. It runs
+in parallel: every `examples/**/test_*.rb` and `rakelib/test_*.rb` with CRuby;
+`swift test --parallel` for each `mrbgems/*/ext` that has `Tests/`
+(`hal-ble-darwin`); the bridge smoke test; `macos:test`; and a `macos:build` of
+the BLE config followed by every `mrbgems/*/test/*_contract_test.rb` run on
+that binary.
 
 **`rake ios:<name>:device:check`** links the device app unsigned, catching
 anything the device SDK forbids that the Simulator and host builds allow.
 
-**`rake ios:<name>:observe`** is the behaviour gate. It launches the built app
-on a pinned Simulator `OBSERVE_N` times (default 5) and classifies each run:
+**`rake ios:<name>:observe`** and **`rake watchos:led:observe`** are the
+behaviour gate. Each boots the chosen Simulator itself, launches the built app
+on it `OBSERVE_N` times (default 5), and classifies each run. The task fails
+unless every run is OK:
 
 - *OK* — the example's expected line appears in the captured output and no new
-  crash report landed. The expected line is declared per example in the
-  Rakefile's `IOS_EXAMPLES` table (`hello 3` for repl, `[Torch] VM opened` for
-  torch, and so on).
+  crash report landed. The expected line is declared per example in the Rakefile's `IOS_EXAMPLES` table
+  (`parity: ALL OK` for repl, `[Torch] VM starting` for torch, and so on);
+  `watchos:led:observe` expects `[WatchLEDToggle] VM opened` on a watchOS
+  Simulator. torch's observe launches the app with `--autorun`, which makes
+  the app run `app.rb` at launch.
 - *CRASH* — a new `.ips` report for the app's process, or a known crash
   signature in the output.
-- *RUBY_ERROR* — a Ruby backtrace at boot, which leaves the VM open and would
-  otherwise let the expected line still appear.
+- *RUBY_ERROR* — the console shows a Ruby backtrace or `vm_open returned NULL`.
 
 If the runs disagree, the task aborts as NON-DETERMINISTIC: something outside
 the build is influencing the result. Raw logs land under `build/observe/`, and
@@ -334,14 +354,25 @@ archive's extracted members, ignoring the `ar` header timestamps that change on
 every build regardless of code. Equal hashes mean the same inputs really did
 produce the same objects.
 
-**`rake regress`** is the whole sweep: `regress:unit`, then every example linked
-unsigned for a real device, then every example built for the Simulator, then the
-macOS host build and `macos:test`. It runs each step in its own process, keeps going past a
-failure, and reports once at the end with per-step logs under `build/regress/`.
-The device pass runs before the Simulator pass on purpose — both write the same
-`Vendor/lib/libmruby.a`, so the Simulator pass goes last and leaves every
-example staged in the arch `rake <example>:run` expects.
-`EXAMPLE=ios:torch rake regress:one` does a single example.
+**`rake <example>:verify`** checks one example in one parallel run: its
+`test_*.rb`, the device link check, the Simulator build and observe. It exists
+for each example namespace (`ios:repl`, `ios:vperiph`, `ios:torch`,
+`ios:tiltsynth`, `ios:net`, `watchos:led`).
+
+**`rake regress`** is the whole sweep in one parallel run of separate
+processes: the `regress:unit` steps and, for every example, the steps `gen`,
+`device:lib`, `device:check`, `lib`, `build` and `observe` in that order
+(`observe` only where the example defines an observe task). mruby builds run
+one at a time, at most two `xcodebuild` steps run at a time, one observe runs
+at a time on the iPhone Simulator and one on the watchOS Simulator, and
+everything else runs concurrently. A step prints `PASS`, `FAIL` or `SKIP` with
+its duration. `lib` starts once `device:check` has finished, passed or not;
+any other failed step makes the later steps of that example `SKIP`. Per-step
+logs are `build/regress/<step>.log`. The
+run ends with `N/M passed in Xs` and fails if any step failed or was skipped.
+`rake regress:device` runs `gen`, `device:lib` and `device:check` for every
+example, and `rake regress:sim` runs `gen`, `lib`, `build` and `observe`.
+`EXAMPLE=ios:torch rake regress:one` runs all steps of a single example.
 `.github/workflows/regression.yml` fans that same task out over all of them,
 weekly and on demand; it builds its matrix from `rake regress:examples`, so
 adding an example to the Rakefile adds it to CI with no workflow edit.
