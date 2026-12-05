@@ -50,6 +50,4 @@ MRuby::CrossBuild.new("ios-mbedtls-sim") do |conf|
   conf.gem core: "picoruby-machine"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem "#{MRUBY_ROOT}/mrbgems/picoruby-mbedtls"
-
-  conf.linker.flags << "-framework" << "Security"
 end

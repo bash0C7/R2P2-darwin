@@ -58,6 +58,4 @@ MRuby::CrossBuild.new("ios-net-sim") do |conf|
   conf.gem core: "picoruby-net-http"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem gemdir: File.expand_path("../mrbgems/hal-socket-darwin", __dir__)
-
-  conf.linker.flags << "-framework" << "Security"
 end
