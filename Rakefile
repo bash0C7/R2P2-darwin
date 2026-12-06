@@ -249,7 +249,7 @@ FROZEN_SIM_UDID = "A38F6094-C80A-4670-9798-C101B2F38821"   # the iPhone 16e simu
 # classify each run OK or CRASH. `xcrun simctl launch --console-pty` is the
 # only invocation found that captures both NSLog and print() output from a
 # Simulator app process; it keeps streaming after the app itself is idle, so
-# each run is bounded with a fixed sleep + `simctl terminate` + TERM rather
+# each run is bounded with a sleep (5s, or until the golden shows, at most 30s) + `simctl terminate` + TERM rather
 # than waited on to exit. OK requires the example's `golden:` substring in the
 # captured output AND no new crash report; CRASH is a new .ips file under the
 # HOST's ~/Library/Logs/DiagnosticReports (Simulator app crashes land there,
@@ -291,6 +291,7 @@ def observe(name, app, bundle_id, golden:, launch_args: [], device_label: "iPhon
     pid = Process.spawn("xcrun", "simctl", "launch", "--console-pty", udid, bundle_id, *launch_args,
                          out: logf, err: logf)
     sleep 5
+    sleep 0.5 until File.read(log).include?(golden) || Time.now - launched_at > 30
     sh "xcrun simctl terminate #{udid} #{bundle_id} 2>/dev/null; true"
     sleep 1
     begin
