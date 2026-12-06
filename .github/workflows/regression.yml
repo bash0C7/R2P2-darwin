@@ -103,5 +103,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: regress-logs-${{ strategy.job-index }}
-          path: build/regress/
+          path: |
+            build/regress/
+            build/observe/
           if-no-files-found: ignore
