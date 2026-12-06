@@ -311,7 +311,7 @@ Simulatorビルドやホストビルドでは通ってしまうdevice SDK禁止�
 
 - *OK* — そのexampleの期待行が出力に現れ、かつ新規クラッシュレポートが無い。
   期待行はexampleごとにRakefileの`IOS_EXAMPLES`表で宣言しています（replなら
-  `parity: ALL OK`、torchなら`[Torch] VM starting`）。`watchos:led:observe`は
+  `parity: ALL OK`、torchなら`app.rb`が出す`torch: blinking every 0.5s`）。`watchos:led:observe`は
   watchOS Simulator上で`[WatchLEDToggle] VM opened`を期待します。torchの
   observeはアプリを`--autorun`付きで起動し、アプリは`app.rb`を起動時に実行します。
 - *CRASH* — アプリのプロセス名を持つ新しい`.ips`レポート、または既知の

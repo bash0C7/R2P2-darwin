@@ -64,8 +64,7 @@ Two threads, with all mruby access confined to the VM thread.
   never calls `mrb_*`, `BLE_push_event`, or `BLE_heartbeat`. mruby state is
   unreachable from this queue.
 - **The FIFO** is `PicoBLEFifo` (Swift, NSLock). It holds raw byte packets
-  only. It buffers the burst of results from a discovery phase, which the
-  single-slot mailbox in upstream's `src/mruby/ble.c` would otherwise overwrite.
+  only, and carries them from the CoreBluetooth queue to the VM thread.
   An oversize packet (larger than the drain buffer) is dropped and logged so
   it cannot wedge the FIFO head and stall every later packet.
 - **The VM thread** drains the FIFO in `src/pump.c`. The gem's own init,
@@ -73,7 +72,10 @@ Two threads, with all mruby access confined to the VM thread.
   `picorb_scheduler_service_add`. At every scheduler entry the pump calls
   `pble_drain_one` until the FIFO is empty and hands every packet to
   `BLE_push_event` (which returns void), as the upstream ESP32 port does. This
-  is the only place `BLE_push_event` runs. The GCD heartbeat timer only raises
+  is the only place `BLE_push_event` runs. Upstream's event queue
+  (`src/mruby/ble.c`) holds at most 16 events the Ruby side has not taken yet
+  and drops the rest without telling the port, so more than 16 events arriving
+  before the callbacks run lose the excess. The GCD heartbeat timer only raises
   a flag (`pble_take_heartbeat`); the pump turns it into `BLE_heartbeat()` on
   the VM thread.
 - `mrblib/ble.rb` carries no Darwin-specific code and stays

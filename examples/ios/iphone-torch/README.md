@@ -3,13 +3,14 @@
 日本語版: [README_jp.md](README_jp.md)
 
 The iOS answer to "Lチカ", the blinking-LED hello world of embedded development.
-`app.rb` is the whole program — ten lines that read exactly like the
+`app.rb` is the whole program — eleven lines that read exactly like the
 microcontroller version:
 
 ```ruby
 require "torch"
 
 torch = Torch.new
+puts "torch: blinking every 0.5s"
 
 loop do
   torch.on
@@ -133,7 +134,7 @@ On a real iPhone, tap Run: the torch blinks at 1 Hz until Stop.
 | `rake ios:torch:gen` | generate `Torch.xcodeproj` from `project.yml` |
 | `rake ios:torch:build` | build for the Simulator |
 | `rake ios:torch:run` | boot a Simulator, install, launch |
-| `rake ios:torch:observe` | launch repeatedly with `--autorun` on a pinned Simulator and classify each run (golden: `[Torch] VM starting`, logged just before `vm_open`) |
+| `rake ios:torch:observe` | launch repeatedly with `--autorun` on a pinned Simulator and classify each run (golden: `torch: blinking every 0.5s`, printed by `app.rb`) |
 | `rake ios:torch:device:lib` | cross-build `libmruby.a` for the device SDK (iphoneos arm64) |
 | `rake ios:torch:device:check` | link for a generic device without signing (no hardware needed) |
 | `rake ios:torch:device:build` | build signed for a connected device |
