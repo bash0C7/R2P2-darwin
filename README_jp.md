@@ -340,8 +340,12 @@ namespace（`ios:repl`、`ios:vperiph`、`ios:torch`、`ios:tiltsynth`、`ios:ne
 `regress:unit`のstepと、各exampleについて`gen`、`device:lib`、`device:check`、
 `lib`、`build`、`observe`をこの順に走らせます（`observe`はobserveタスクを持つ
 exampleだけ）。mrubyのビルドは1つずつ、`xcodebuild`のstepは同時に最大2つ、
-observeはiPhoneのSimulatorとwatchOSのSimulatorでそれぞれ1つずつ走り、それ以外は
-並行して走ります。各stepは`PASS`、`FAIL`、`SKIP`のいずれかを所要時間とともに
+watchOSのobserveは1つずつ走り、それ以外は並行して走ります。iPhoneのobserveは、
+`SIM_SLOTS`台のSimulatorで並行して走ります。`SIM_SLOTS`の既定値は、CPUコア数の半分と、
+搭載メモリを4GiBで割った数の小さいほうです（iPhoneのobserveの本数が上限）。2台目からは、
+固定したSimulatorと同じ機種とOSで`r2p2-observe-<n>`を作って起動し、終了時に消します。
+Ctrl-CやTERMで止めたときも、走っているstepを止め、残りを`SKIP`にしてから消します。
+killされた実行が残したSimulatorは`rake regress:clean_sims`で消せます。各stepは`PASS`、`FAIL`、`SKIP`のいずれかを所要時間とともに
 表示します。`lib`は`device:check`の成否にかかわらず、その終了後に始まります。それ以外の
 stepが失敗すると、そのexampleの後続stepは`SKIP`になります。step単位のlogは
 `build/regress/<step>.log`です。最後に

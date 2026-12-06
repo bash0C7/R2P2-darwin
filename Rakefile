@@ -2,6 +2,7 @@ require "shellwords"
 require "rbconfig"
 require "digest"
 require_relative "rakelib/devicectl"
+require_relative "rakelib/regress"
 
 ROOT          = __dir__
 PICORUBY_REPO = ENV["PICORUBY_REPO"] || "https://github.com/picoruby/picoruby.git"
@@ -317,16 +318,16 @@ FROZEN_SIM_UDID = "A38F6094-C80A-4670-9798-C101B2F38821"   # the iPhone 16e simu
 # Aborts if the N runs disagree — that means an uncontrolled input is still in
 # play. Raw logs land in build/observe/<name>_run<i>.txt; the first OK run's
 # output is saved as build/observe/<name>_golden.txt for future runs to diff.
+def observe_iphone_sim
+  udid = ENV["SIM_UDID"] || FROZEN_SIM_UDID
+  return udid if `xcrun simctl list devices available`.include?(udid)
+  udid = first_available_sim("iPhone")
+  warn "observe: frozen simulator not on this host; using #{udid} (set SIM_UDID to pin one)"
+  udid
+end
+
 def observe(name, app, bundle_id, golden:, launch_args: [], device_label: "iPhone")
-  if device_label == "iPhone"
-    udid = ENV["SIM_UDID"] || FROZEN_SIM_UDID
-    unless `xcrun simctl list devices available`.include?(udid)
-      udid = first_available_sim("iPhone")
-      warn "observe: frozen simulator not on this host; using #{udid} (set SIM_UDID to pin one)"
-    end
-  else
-    udid = first_available_sim(device_label)
-  end
+  udid = device_label == "iPhone" ? observe_iphone_sim : first_available_sim(device_label)
   sh "xcrun simctl bootstatus #{udid} -b"
   n    = Integer(ENV["OBSERVE_N"] || 5)
   observe_dir = File.join(BUILD_DIR, "observe")
@@ -878,11 +879,9 @@ REGRESSION_EXAMPLES = EXAMPLE_DIRS.keys
 
 REGRESS_LOG_DIR = File.join(BUILD_DIR, "regress")
 
-RegressStep = Struct.new(:name, :cmd, :env, :lock, :deps, :after, keyword_init: true)
-REGRESS_LOCKS = { mruby: 1, xcode: 2, sim: 1, watch_sim: 1 }.freeze
 
 def regress_step(name, cmd, env: {}, lock: nil, deps: [], after: [])
-  RegressStep.new(name: name, cmd: cmd, env: env, lock: lock, deps: deps, after: after)
+  Regress::Step.new(name: name, cmd: cmd, env: env, lock: lock, deps: deps, after: after)
 end
 
 def rake_step(task, name: task, env: {}, deps: [], after: [])
@@ -934,65 +933,10 @@ def example_steps(ns, device: true, sim: true, observe: Rake::Task.task_defined?
   [gen, *dev, *sims]
 end
 
-def regress_log(name)
-  File.join(REGRESS_LOG_DIR, "#{name.gsub(/[^\w.\[\]-]/, '_')}.log")
-end
-
 def regress(steps)
-  names = steps.map(&:name)
-  unknown = steps.flat_map { |s| s.deps + s.after }.uniq - names
-  abort "regress: steps wait on steps that are not in the run: #{unknown.join(', ')}" unless unknown.empty?
-  mkdir_p REGRESS_LOG_DIR
-  started = Time.now
-  results = {}
-  pending = steps.dup
-  running = 0
-  in_use = Hash.new(0)
-  lock = Mutex.new
-  done = ConditionVariable.new
-  report = ->(status, name, secs) { puts format("%-4s %7s  %s", status, secs ? format("%.1fs", secs) : "", name); $stdout.flush }
-
-  lock.synchronize do
-    until pending.empty? && running.zero?
-      loop do
-        blocked = pending.select { |s| s.deps.any? { |d| results.key?(d) && results[d] != :pass } }
-        break if blocked.empty?
-        blocked.each { |s| results[s.name] = :skip; pending.delete(s); report.("SKIP", s.name, nil) }
-      end
-      ready = pending.select { |s| s.deps.all? { |d| results[d] == :pass } && s.after.all? { |a| results.key?(a) } }
-      ready.each do |s|
-        next if s.lock && in_use[s.lock] >= REGRESS_LOCKS[s.lock]
-        pending.delete(s)
-        in_use[s.lock] += 1 if s.lock
-        running += 1
-        Thread.new do
-          t0 = Time.now
-          ok = false
-          begin
-            ok = system(s.env, *s.cmd, chdir: ROOT, out: regress_log(s.name), err: [:child, :out])
-          ensure
-            lock.synchronize do
-              results[s.name] = ok ? :pass : :fail
-              in_use[s.lock] -= 1 if s.lock
-              running -= 1
-              done.signal
-              report.(ok ? "PASS" : "FAIL", s.name, Time.now - t0)
-            end
-          end
-        end
-      end
-      done.wait(lock) unless pending.empty? && running.zero?
-    end
-  end
-
-  failed = results.select { |_, r| r == :fail }.keys
-  failed.each do |name|
-    puts "\n===== #{name} FAILED — last 30 lines of #{regress_log(name)} ====="
-    puts File.exist?(regress_log(name)) ? File.readlines(regress_log(name)).last(30).join : "(no log)"
-  end
-  passed = results.count { |_, r| r == :pass }
-  puts format("\n%d/%d passed in %.1fs", passed, results.size, Time.now - started)
-  bad = results.reject { |_, r| r == :pass }.keys
+  run = Regress.run(steps, root: ROOT, log_dir: REGRESS_LOG_DIR, base_sim: -> { observe_iphone_sim })
+  abort "regress interrupted" if run[:interrupted]
+  bad = run[:results].reject { |_, r| r == :pass }.keys
   abort "regression failed: #{bad.join(', ')}" unless bad.empty?
 end
 
@@ -1007,7 +951,7 @@ namespace :regress do
     regress(REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns, sim: false) })
   end
 
-  desc "Build every example for the Simulator and observe its launch"
+  desc "Build every example for the Simulator and observe its launch (env: SIM_SLOTS)"
   task :sim do
     regress(REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns, device: false) })
   end
@@ -1021,6 +965,11 @@ namespace :regress do
     regress(example_steps(ns))
   end
 
+  desc "Shut down and delete the #{Regress::SIM_PREFIX}* Simulators a killed regress left behind"
+  task :clean_sims do
+    Regress.delete_sims
+  end
+
   # Emits the example list as JSON so .github/workflows/regression.yml can build
   # its matrix from it. Keeps IOS_EXAMPLES the single place an example is
   # declared — a new example joins CI without anyone editing the workflow.
@@ -1031,7 +980,7 @@ namespace :regress do
   end
 end
 
-desc "Full regression in one parallel run: the regress:unit checks, and per example the device link check, the Simulator build and observe"
+desc "Full regression in one parallel run: the regress:unit checks, and per example the device link check, the Simulator build and observe (env: SIM_SLOTS)"
 task :regress do
   regress(unit_steps + REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns) })
 end
