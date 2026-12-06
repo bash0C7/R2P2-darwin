@@ -56,6 +56,14 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   gemのsourceとheaderの中身はstampに入れず、mrubyに追わせる。
   stampを回避してbuildするpath（`recompile_arm64_32.rb`の直接起動など）を足すときは、
   stampの更新も一緒に足す
+- **入力が変わっていないmrubyのbuildは、mrubyのrakeを起動しない（`mruby_build`）。** 本家は設定を読み込むたびに
+  `src/version.c`を書き直し、`picoruby-shell`の`shell_executables`を消して作り直すので、rakeを起動すると
+  変更が無くてもcompileとarchiveをやり直す。`mruby_build`は、成功したbuildの出力dirの`.r2p2-inputs`に
+  「picorubyのSHA + `xcrun clang --version` + buildに効く環境変数（`MRUBY_BUILD_ENV`）+ `build_config/`と
+  本repoのgemの全fileの中身のdigest」を記録し、一致してarchiveもあればrakeを飛ばす。vendor/picorubyに
+  `git status`で見える変更があるときと、configが`build_config/`の外（external app）のときは記録せず、毎回rakeを起動する。
+  stageも、`Vendor/.r2p2-staged`が同じbuildと同じ入力を指していれば飛ばす。buildの入力を足すとき
+  （configが読む環境変数、本repoの外のfile）は`mruby_inputs_digest`にも足す
 - **`rake setup`がprism templateを生成し直すのは、`include/prism/ast.h`が無いか、`templates/`か
   `config.yml`のほうが新しいcopyだけ。** 毎回生成すると、`ast.h`をincludeするobjectが毎回compileし直される。
   `rake refresh`は、vendor/picorubyのsubmoduleに加えてtop levelも`git clean -ffdx`し、

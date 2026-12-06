@@ -25,6 +25,11 @@ def host_env(cfg)
   mruby_env(cfg).merge("MRUBY_BUILD_DIR" => host_build_root(cfg))
 end
 
+def host_mruby_build(env, cfg)
+  host = File.join(host_build_root(cfg), "host")
+  mruby_build(env, File.join(host, ".r2p2-inputs"), File.join(host, "lib", "libmruby.a"))
+end
+
 def build_config_path(config)
   File.absolute_path(config, File.join(ROOT, "build_config"))
 end
@@ -33,17 +38,48 @@ def repo_files(*pathspecs)
   IO.popen(["git", "-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *pathspecs], &:read).split("\0")
 end
 
+def picoruby_sha
+  return "" unless File.directory?(File.join(PICORUBY_SRC, ".git"))
+  `git -C #{PICORUBY_SRC.shellescape} rev-parse HEAD`.strip
+end
+
+def repo_gem_files
+  rakes = repo_files(":(glob)mrbgems/**/mrbgem.rake", ":(glob)examples/**/mrbgem.rake").sort
+  [rakes, repo_files(*rakes.map { |f| File.dirname(f) }).sort.select { |f| File.file?(File.join(ROOT, f)) }]
+end
+
+def file_digests(files)
+  files.map { |f| "#{f} #{Digest::SHA256.file(File.join(ROOT, f)).hexdigest}" }
+end
+
 def build_stamp(config)
   cfg = build_config_path(config)
-  sha = if File.directory?(File.join(PICORUBY_SRC, ".git"))
-          `git -C #{PICORUBY_SRC.shellescape} rev-parse HEAD`.strip
-        else
-          ""
-        end
-  rakes = repo_files(":(glob)mrbgems/**/mrbgem.rake", ":(glob)examples/**/mrbgem.rake").sort
-  files = repo_files(*rakes.map { |f| File.dirname(f) }).sort.select { |f| File.file?(File.join(ROOT, f)) }
-  rake_digests = rakes.map { |f| "#{f} #{Digest::SHA256.file(File.join(ROOT, f)).hexdigest}" }
-  Digest::SHA256.hexdigest([sha, Digest::SHA256.file(cfg).hexdigest, *rake_digests, *files].join("\n"))
+  rakes, files = repo_gem_files
+  Digest::SHA256.hexdigest([picoruby_sha, Digest::SHA256.file(cfg).hexdigest, *file_digests(rakes), *files].join("\n"))
+end
+
+MRUBY_BUILD_ENV = /\A(PICORB_|MRB_|MRUBY_|R2P2_|TARGET_|IOS_MIN\z|WATCHOS_MIN\z|SPINEL\z|CONFIG\z|OS\z|TEST_TASK\z|(CC|CXX|LD|AR|YACC|CFLAGS|CXXFLAGS|LDFLAGS)\z)/
+
+def mruby_inputs_digest(env)
+  return nil unless env["MRUBY_CONFIG"].start_with?(File.join(ROOT, "build_config", ""))
+  return nil unless `git -C #{PICORUBY_SRC.shellescape} status --porcelain --ignore-submodules=none`.empty?
+  _, gem_files = repo_gem_files
+  vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
+  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars,
+                            *file_digests((repo_files("build_config") + gem_files).uniq.sort)].join("\n"))
+end
+
+def mruby_build(env, record, output)
+  want = mruby_inputs_digest(env)
+  if want && File.file?(output) && File.file?(record) && File.read(record) == want
+    puts "#{output.sub("#{ROOT}/", "")}: picoruby, build_config and this repo's gems unchanged since it was built — not running the mruby build"
+    return want
+  end
+  rm_f record
+  sh env, "cd #{PICORUBY_SRC.shellescape} && rake"
+  yield if block_given?
+  File.write(record, want) if want
+  want
 end
 
 # mruby's compile rule rebuilds an object only when its .c is newer, so a
@@ -68,18 +104,25 @@ end
 # Cross-build libmruby.a with the given build_config and stage the archive +
 # picoruby headers under <vendor_dir>. `build_name` is the MRuby build name (the
 # build/<name>/ output dir). Shared by each example's lib task.
-def stage_libmruby(config, build_name, vendor_dir)
+def stage_libmruby(config, build_name, vendor_dir, &after_build)
   stamp = invalidate_stale_build(config, build_name)
   cfg = build_config_path(config)
-  sh mruby_env(cfg), "cd #{PICORUBY_SRC.shellescape} && rake"
-  File.write(File.join(BUILD_DIR, build_name, ".r2p2-build-stamp"), stamp)
-  lib = File.join(BUILD_DIR, build_name, "lib", "libmruby.a")
+  dir = File.join(BUILD_DIR, build_name)
+  lib = File.join(dir, "lib", "libmruby.a")
+  inputs = mruby_build(mruby_env(cfg), File.join(dir, ".r2p2-inputs"), lib, &after_build)
+  File.write(File.join(dir, ".r2p2-build-stamp"), stamp)
   raise "expected #{lib} not found" unless File.file?(lib)
+  staged = File.join(vendor_dir, ".r2p2-staged")
+  if inputs && File.file?(staged) && File.read(staged) == "#{build_name} #{inputs}"
+    puts "#{vendor_dir.sub("#{ROOT}/", "")} already holds this #{build_name} libmruby.a — not staging"
+    return
+  end
   rm_rf vendor_dir
   mkdir_p File.join(vendor_dir, "lib")
   mkdir_p File.join(vendor_dir, "include")
   cp lib, File.join(vendor_dir, "lib", "libmruby.a")
   cp_r File.join(PICORUBY_SRC, "include", "."), File.join(vendor_dir, "include")
+  File.write(staged, "#{build_name} #{inputs}") if inputs
   puts "Staged #{build_name} libmruby.a + headers under #{vendor_dir}"
 end
 
@@ -549,15 +592,10 @@ namespace :watchos do
     namespace :device do
       desc "Cross-build libmruby.a for watchOS device (arm64_32) and stage under examples/watchos/led-toggle/Vendor (env: WATCHOS_MIN)"
       task lib: :setup do
-        stage_libmruby("r2p2-picoruby-watchos-device.rb", "watchos-device", watch_vendor)
-        # stage_libmruby copies the fat/arm64 archive mruby just built; the
-        # physical watch needs arm64_32. Recompile in place and re-stage so
-        # Vendor/lib never ends up with an arch the device can't run.
-        sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
-           "watchos-device r2p2-picoruby-watchos-device.rb"
-        lib = File.join(BUILD_DIR, "watchos-device", "lib", "libmruby.a")
-        cp lib, File.join(watch_vendor, "lib", "libmruby.a")
-        puts "Re-staged arm64_32 libmruby.a under #{watch_vendor}"
+        stage_libmruby("r2p2-picoruby-watchos-device.rb", "watchos-device", watch_vendor) do
+          sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
+             "watchos-device r2p2-picoruby-watchos-device.rb"
+        end
       end
 
       desc "Build the Watch LED Toggle app, signed, for the connected Apple Watch"
@@ -729,11 +767,10 @@ namespace :watchos do
       task lib: :setup do
         a = external_app("watchos")
         cfg, = app_env("MRUBY_CONFIG_DEVICE")
-        stage_libmruby(cfg, a[:device_build], a[:vendor])
-        sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
-           "#{a[:device_build].shellescape} #{cfg.shellescape}"
-        cp File.join(BUILD_DIR, a[:device_build], "lib", "libmruby.a"), File.join(a[:vendor], "lib", "libmruby.a")
-        puts "Re-staged arm64_32 libmruby.a under #{a[:vendor]}"
+        stage_libmruby(cfg, a[:device_build], a[:vendor]) do
+          sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
+             "#{a[:device_build].shellescape} #{cfg.shellescape}"
+        end
       end
 
       desc "Build the external watch app, signed, for the connected Apple Watch (#{EXTERNAL_APP_ENV_DESC})"
@@ -770,7 +807,7 @@ task default: :ios
 namespace :host do
   desc "Host build of picoruby (for the bridge smoke test)"
   task lib: :setup do
-    sh host_env(SMOKE_CONFIG), "cd #{PICORUBY_SRC.shellescape} && rake"
+    host_mruby_build(host_env(SMOKE_CONFIG), SMOKE_CONFIG)
   end
 end
 
