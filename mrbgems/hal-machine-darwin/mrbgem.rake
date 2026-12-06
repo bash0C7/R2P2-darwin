@@ -17,6 +17,7 @@ MRuby::Gem::Specification.new('hal-machine-darwin') do |spec|
   def spec.setup_compilers
     super
     replaced = "#{build.gems['picoruby-machine'].build_dir}/ports/posix/"
-    build.libmruby_objs.reject! { |o| o.is_a?(String) && o.start_with?(replaced) }
+    removed = build.libmruby_objs.reject! { |o| o.is_a?(String) && o.start_with?(replaced) }
+    raise "#{name}: nothing under #{replaced} to remove; picoruby's POSIX hook changed, recheck this override" if build.posix? && removed.nil?
   end
 end

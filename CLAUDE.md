@@ -30,7 +30,9 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   sourceの`.c`のmtimeとheaderの`.d` fileによる再compileの判定をmrubyに任せる
 - **hal gemの `setup_compilers` の上書きは暫定。** picorubyのPOSIX hook（`lib/picoruby/gem.rb`）が、
   mrubyが外した対象gemの `ports/posix` をlibmrubyに足し直すのを取り除いている。hookが
-  `conf.ports` に従うようになったら消す
+  `conf.ports` に従うようになったら消す。取り除けなくても、posixとhalの同名objがarchiveに並ぶだけで
+  linkは黙って通る。そのため、POSIX buildで取り除くobjが無ければ上書きがraiseする。raiseしたら、hookの変更を読んで、
+  上書きを直すか消す
 - **picoruby-machineの `hal.h` は `picoruby-machine/include/hal.h` とpathで書く。** `"hal.h"` は
   include pathで先に来る `picoruby-mruby/include/hal.h` に解決され、picoruby-machineの宣言
   （`picorb_hal_write` → `mrb_hal_write` の読み替えを含む）が無いままcompileが通る
