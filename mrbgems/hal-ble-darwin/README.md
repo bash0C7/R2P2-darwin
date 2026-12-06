@@ -220,7 +220,7 @@ characteristic value read.
 To check the CoreBluetooth-queue / VM-thread boundary for data races,
 instrument both sides: add `-fsanitize=thread` to the build config's `cc`
 and linker flags, add `--sanitize=thread` to the Swift build in `mrbgem.rake`,
-clear `mrbgems/hal-ble-darwin/ext/.build`, then rebuild. Run `e2e_central_test.rb`
+then rebuild. Run `e2e_central_test.rb`
 under `TSAN_OPTIONS="halt_on_error=0"`; connect → discover → read must
 actually run for the boundary to be exercised.
 

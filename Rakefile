@@ -68,23 +68,29 @@ def mruby_inputs_digest(env)
     tracked = repo_files(dir)
     next tracked unless tracked.empty?
     Dir.glob("#{dir}/**/*", File::FNM_DOTMATCH, base: ROOT)
-  end.select { |f| File.file?(File.join(ROOT, f)) }
+  end
+  files = (repo_files("build_config") + gem_files).uniq.sort.select { |f| File.file?(File.join(ROOT, f)) }
   vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
-  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars,
-                            *file_digests((repo_files("build_config") + gem_files).uniq.sort)].join("\n"))
+  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars, *file_digests(files)].join("\n"))
+end
+
+def mruby_build_record(inputs, output)
+  stat = File.stat(output)
+  "#{inputs} #{stat.size} #{stat.mtime.to_r}"
 end
 
 def mruby_build(env, record, output)
   want = mruby_inputs_digest(env)
-  if want && File.file?(output) && File.file?(record) && File.read(record) == want
+  if want && File.file?(output) && File.file?(record) && File.read(record) == mruby_build_record(want, output)
     puts "#{output.sub("#{ROOT}/", "")}: picoruby, build_config and this repo's gems unchanged since it was built — not running the mruby build"
-    return want
+    return File.read(record)
   end
   rm_f record
   sh env, "cd #{PICORUBY_SRC.shellescape} && rake"
   yield if block_given?
-  File.write(record, want) if want
-  want
+  return nil unless want && File.file?(output) && mruby_inputs_digest(env) == want
+  File.write(record, mruby_build_record(want, output))
+  File.read(record)
 end
 
 # mruby's compile rule rebuilds an object only when its .c is newer, so a
@@ -114,11 +120,11 @@ def stage_libmruby(config, build_name, vendor_dir, &after_build)
   cfg = build_config_path(config)
   dir = File.join(BUILD_DIR, build_name)
   lib = File.join(dir, "lib", "libmruby.a")
-  inputs = mruby_build(mruby_env(cfg), File.join(dir, ".r2p2-inputs"), lib, &after_build)
+  built = mruby_build(mruby_env(cfg), File.join(dir, ".r2p2-inputs"), lib, &after_build)
   File.write(File.join(dir, ".r2p2-build-stamp"), stamp)
   raise "expected #{lib} not found" unless File.file?(lib)
   staged = File.join(vendor_dir, ".r2p2-staged")
-  if inputs && File.file?(staged) && File.read(staged) == "#{build_name} #{inputs}"
+  if built && File.file?(staged) && File.read(staged) == "#{build_name} #{built}"
     puts "#{vendor_dir.sub("#{ROOT}/", "")} already holds this #{build_name} libmruby.a — not staging"
     return
   end
@@ -127,7 +133,7 @@ def stage_libmruby(config, build_name, vendor_dir, &after_build)
   mkdir_p File.join(vendor_dir, "include")
   cp lib, File.join(vendor_dir, "lib", "libmruby.a")
   cp_r File.join(PICORUBY_SRC, "include", "."), File.join(vendor_dir, "include")
-  File.write(staged, "#{build_name} #{inputs}") if inputs
+  File.write(staged, "#{build_name} #{built}") if built
   puts "Staged #{build_name} libmruby.a + headers under #{vendor_dir}"
 end
 

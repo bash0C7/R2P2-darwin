@@ -10,16 +10,17 @@ MRuby::Gem::Specification.new('hal-ble-darwin') do |spec|
 
   ext_dir = "#{dir}/ext"
   header  = "#{ext_dir}/PicoBLEDarwin-Swift.h"
-  system("swift", "build", "-c", "release", "--package-path", ext_dir,
+  swift_build = "#{build_dir}/swift"
+  system("swift", "build", "-c", "release", "--package-path", ext_dir, "--build-path", swift_build,
          "--product", "PicoBLEDarwin",
          "-Xswiftc", "-emit-clang-header-path", "-Xswiftc", header) or
     raise "swift build (PicoBLEDarwin) failed"
-  generated = Dir.glob("#{ext_dir}/.build/out/**/GeneratedModuleMaps/PicoBLEDarwin-Swift.h").first
+  generated = Dir.glob("#{swift_build}/out/**/GeneratedModuleMaps/PicoBLEDarwin-Swift.h").first
   FileUtils.cp(generated, header) if generated
   File.exist?(header) or raise "swift build (PicoBLEDarwin) produced no PicoBLEDarwin-Swift.h"
   spec.cc.include_paths << ext_dir
 
-  lib_dir = "#{ext_dir}/.build/release"
+  lib_dir = "#{swift_build}/release"
   build.linker.flags     << "-L#{lib_dir}"
   build.linker.libraries << "PicoBLEDarwin"
   build.linker.flags     << "-Wl,-rpath,#{lib_dir}"

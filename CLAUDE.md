@@ -61,10 +61,12 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   変更が無くてもcompileとarchiveをやり直す。`mruby_build`は、成功したbuildの出力dirの`.r2p2-inputs`に
   「picorubyのSHA + `xcrun clang --version` + buildに効く環境変数（`MRUBY_BUILD_ENV`）+ `build_config/`と
   本repoのgemの全fileの中身のdigest」を記録し（`picoruby-bench_tick`のようにgem dirごとgit-ignoreされた生成物のgemは、
-  dirの中のfile全部を数える）、一致してarchiveもあればrakeを飛ばす。vendor/picorubyに
-  `git status`で見える変更があるときと、configが`build_config/`の外（external app）のときは記録せず、毎回rakeを起動する。
-  stageも、`Vendor/.r2p2-staged`が同じbuildと同じ入力を指していれば飛ばす。buildの入力を足すとき
-  （configが読む環境変数、本repoの外のfile）は`mruby_inputs_digest`にも足す
+  dirの中のfile全部を数える）、archiveのsizeとmtimeを添える。digestもarchiveも一致すればrakeを飛ばす。
+  build中に入力が変わったとき、vendor/picorubyに`git status`で見える変更があるとき、configが`build_config/`の外
+  （external app）のときは記録せず、次もrakeを起動する。stageも、`Vendor/.r2p2-staged`が同じ記録を指していれば飛ばす。
+  buildの入力を足すとき（configが読む環境変数、本repoの外のfile）は`mruby_inputs_digest`にも足す。
+  gemがbuild中に作る成果物（`hal-ble-darwin`のSwift dylibなど）は、gemの`build_dir`の下に置く。gemのdirに置くと、
+  rakeを飛ばしたときに消えたままになる
 - **`rake setup`がprism templateを生成し直すのは、`include/prism/ast.h`が無いか、`templates/`か
   `config.yml`のほうが新しいcopyだけ。** 毎回生成すると、`ast.h`をincludeするobjectが毎回compileし直される。
   `rake refresh`は、vendor/picorubyのsubmoduleに加えてtop levelも`git clean -ffdx`し、
