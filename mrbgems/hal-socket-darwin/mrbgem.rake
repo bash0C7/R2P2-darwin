@@ -7,23 +7,19 @@ MRuby::Gem::Specification.new('hal-socket-darwin') do |spec|
 
   spec.cc.flags << "-include" << "#{dir}/src/nosigpipe.h"
 
-  srcs = Dir.glob("#{MRUBY_ROOT}/mrbgems/picoruby-socket/ports/posix/*.c")
+  posix = "#{MRUBY_ROOT}/mrbgems/picoruby-socket/ports/posix"
+  spec.cc.define_rules("#{build_dir}/posix", posix)
+  srcs = Dir.glob("#{posix}/*.c")
   if build.kind_of?(MRuby::CrossBuild)
     spec.add_dependency 'picoruby-mbedtls'
     mbedtls = "#{MRUBY_ROOT}/mrbgems/picoruby-mbedtls"
     spec.cc.include_paths << "#{mbedtls}/lib/mbedtls/include"
     spec.cc.defines << "MBEDTLS_CONFIG_FILE='\"#{mbedtls}/include/mbedtls_config.h\"'"
     spec.cc.flags << '-Wno-undef'
-    srcs = srcs.reject { |src| File.basename(src) == "ssl_socket.c" } + ["#{dir}/tls/ssl_socket.c"]
+    srcs = srcs.reject { |src| File.basename(src) == "ssl_socket.c" }
+    spec.objs << objfile("#{build_dir}/tls/ssl_socket")
   end
-
-  srcs.each do |src|
-    obj = objfile("#{build_dir}/#{File.basename(File.dirname(src))}/#{File.basename(src, '.c')}")
-    spec.objs << obj
-    file obj => src do |t|
-      spec.cc.run t.name, t.prerequisites.first
-    end
-  end
+  srcs.each { |src| spec.objs << objfile("#{build_dir}/posix/#{File.basename(src, '.c')}") }
 
   def spec.setup_compilers
     super

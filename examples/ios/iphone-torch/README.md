@@ -31,11 +31,12 @@ scope.
 
 ## How it works
 
-Tapping Run is the only call from Swift into the VM: `VMExecutor.start` compiles
-`app.rb` in-app with PicoRuby's prism compiler and runs it (`vm_open`). The
-script's `loop` never returns, so the VM thread stays inside `vm_open` for the
-life of the run, flashing the torch. There is no `vm_call`, no poll timer, no
-log — the torch is the output.
+Tapping Run is the only call from Swift into the VM, and launching the app with
+`--autorun` makes the app run `app.rb` at launch as if Run were tapped.
+`VMExecutor.start` compiles `app.rb` in-app with PicoRuby's prism compiler and
+runs it (`vm_open`). The script's `loop` never returns, so the VM thread stays
+inside `vm_open` for the life of the run, flashing the torch. There is no
+`vm_call`, no poll timer, no log — the torch is the output.
 
 Stop does not touch the VM from another thread. It only sets the gem's stop
 flag (`TORCH_request_stop`, `src/torch.c`); the script's next `sleep` sees it,
@@ -132,7 +133,7 @@ On a real iPhone, tap Run: the torch blinks at 1 Hz until Stop.
 | `rake ios:torch:gen` | generate `Torch.xcodeproj` from `project.yml` |
 | `rake ios:torch:build` | build for the Simulator |
 | `rake ios:torch:run` | boot a Simulator, install, launch |
-| `rake ios:torch:observe` | launch repeatedly on a pinned Simulator and classify each run (golden: `[Torch] VM starting`, logged just before `vm_open`) |
+| `rake ios:torch:observe` | launch repeatedly with `--autorun` on a pinned Simulator and classify each run (golden: `[Torch] VM starting`, logged just before `vm_open`) |
 | `rake ios:torch:device:lib` | cross-build `libmruby.a` for the device SDK (iphoneos arm64) |
 | `rake ios:torch:device:check` | link for a generic device without signing (no hardware needed) |
 | `rake ios:torch:device:build` | build signed for a connected device |

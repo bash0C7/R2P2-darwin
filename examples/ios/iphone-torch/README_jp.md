@@ -30,10 +30,11 @@ end
 
 ## しくみ
 
-SwiftからVMへの呼び出しはRunのタップ1回だけです。`VMExecutor.start`が`app.rb`を
-アプリ内のprismコンパイラでコンパイルして実行します（`vm_open`）。スクリプトの
-`loop`は返ってこないので、VMスレッドはStopまでずっと`vm_open`の中に居て
-ライトを点滅させ続けます。`vm_call`もpollタイマーもログもなく、出力はライトそのものです。
+SwiftからVMへの呼び出しはRunのタップ1回だけで、アプリを`--autorun`付きで起動すると
+Runをタップしたのと同じように起動時に`app.rb`を実行します。`VMExecutor.start`が
+`app.rb`をアプリ内のprismコンパイラでコンパイルして実行します（`vm_open`）。
+スクリプトの`loop`は返ってこないので、VMスレッドはStopまでずっと`vm_open`の中に
+居てライトを点滅させ続けます。`vm_call`もpollタイマーもログもなく、出力はライトそのものです。
 
 Stopは別スレッドからVMに触りません。gemの停止フラグ（`src/torch.c`の
 `TORCH_request_stop`）を立てるだけで、スクリプトの次の`sleep`がそれを見てライトを消し
@@ -128,7 +129,7 @@ rake ios:torch:device:all   # 接続済み・署名済みのiPhoneが要る
 | `rake ios:torch:gen` | `project.yml`から`Torch.xcodeproj`を生成 |
 | `rake ios:torch:build` | Simulator向けにビルド |
 | `rake ios:torch:run` | Simulatorを起動しインストールしてlaunch |
-| `rake ios:torch:observe` | 固定Simulatorで繰り返し起動し各runを分類（golden: `vm_open`直前に出る`[Torch] VM starting`） |
+| `rake ios:torch:observe` | 固定Simulatorで`--autorun`付きで繰り返し起動し各runを分類（golden: `vm_open`直前に出る`[Torch] VM starting`） |
 | `rake ios:torch:device:lib` | device SDK（iphoneos arm64）向けに`libmruby.a`をクロスビルド |
 | `rake ios:torch:device:check` | 署名なしでgeneric device向けにリンク（実機不要） |
 | `rake ios:torch:device:build` | 接続済みデバイス向けに署名してビルド |

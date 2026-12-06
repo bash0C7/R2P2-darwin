@@ -39,7 +39,7 @@ PLIST
 if [ "$ONLY" = all ] || [ "$ONLY" = vm ]; then
   cd "$DARWIN_ROOT"
   MRUBY_CONFIG="$DARWIN_ROOT/build_config/r2p2-picoruby-darwin-ble.rb" rake macos:build
-  bundle_it PicoRubyBLE "$DARWIN_ROOT/build/host/bin/picoruby" \
+  bundle_it PicoRubyBLE "$DARWIN_ROOT/build/r2p2-picoruby-darwin-ble/host/bin/picoruby" \
             com.bash0c7.picorubyble picoruby-bin
 fi
 

@@ -23,10 +23,7 @@ struct ContentView: View {
             .navigationTitle("iPhone Torch")
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Run") {
-                        running = true
-                        VMExecutor.shared.start(source: source) { running = false }
-                    }
+                    Button("Run") { run() }
                     .buttonStyle(.glassProminent)
                     .disabled(running || source.isEmpty)
                 }
@@ -38,7 +35,16 @@ struct ContentView: View {
                 }
             }
         }
-        .onAppear { load() }
+        .onAppear {
+            load()
+            if ProcessInfo.processInfo.arguments.contains("--autorun") { run() }
+        }
+    }
+
+    private func run() {
+        guard !running, !source.isEmpty else { return }
+        running = true
+        VMExecutor.shared.start(source: source) { running = false }
     }
 
     private func load() {

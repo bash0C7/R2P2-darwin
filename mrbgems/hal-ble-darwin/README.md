@@ -157,7 +157,9 @@ MRUBY_CONFIG=path/to/your_config.rb rake
 ## Tests
 
 Both tests use `picoruby-picotest` (`Picotest::Test` + `assert_*`) and run
-directly on the `picoruby` binary.
+directly on the `picoruby` binary, built by `rake macos:build` with
+`MRUBY_CONFIG=build_config/r2p2-picoruby-darwin-ble.rb` at
+`build/r2p2-picoruby-darwin-ble/host/bin/picoruby`.
 
 ### Decoder contract (no radio, runnable in CI)
 
@@ -165,7 +167,7 @@ Drives synthesized byte vectors through the real decoder and checks that the
 GATT tree is reconstructed end-to-end.
 
 ```
-build/host/bin/picoruby \
+build/r2p2-picoruby-darwin-ble/host/bin/picoruby \
   mrbgems/hal-ble-darwin/test/decoder_contract_test.rb
 ```
 
@@ -204,7 +206,7 @@ Pick a peripheral on a second device:
 Then run the test:
 
 ```
-RUN_E2E=1 build/host/bin/picoruby \
+RUN_E2E=1 build/r2p2-picoruby-darwin-ble/host/bin/picoruby \
   mrbgems/hal-ble-darwin/test/e2e_central_test.rb
 ```
 

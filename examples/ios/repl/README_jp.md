@@ -40,9 +40,10 @@ ContentView（TextEditor + Run）
   解放します。NULLが返った場合（確保失敗またはVM初期化失敗）は
   `(VM failed to start)`と表示します。
 
-このアプリはonAppear時にも1度実行するので、起動しただけで既定スニペットの結果が
-出ています。`rake ios:repl:observe`が起動時のコンソール出力から`hello 3`を
-確認できるのはそのためです。
+エディタの初期値は、インタプリタのカーネル、そのAOTビルド、GPUカーネルを比較する
+ベンチマークのスニペットで、3つが一致すると`parity: ALL OK`を出力します。
+アプリはonAppear時にこれを1度実行するので、起動しただけで結果が出ており、
+`rake ios:repl:observe`は起動時のコンソール出力から`parity: ALL OK`を確認します。
 
 ## ファイル
 

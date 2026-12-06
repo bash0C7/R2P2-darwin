@@ -3,16 +3,22 @@
 
 # Brew openssl@3 prefix on LDFLAGS/CFLAGS so the networking gembox can find
 # ssl/crypto. Inert if openssl@3 isn't brew-installed.
-def macos_build_env
-  env = { "MRUBY_BUILD_DIR" => BUILD_DIR }
+def macos_config
+  File.absolute_path(ENV["MRUBY_CONFIG"] || DEFAULT_HOST_CONFIG)
+end
+
+def macos_build_env(cfg = macos_config)
+  env = host_env(cfg)
   ssl = `brew --prefix openssl@3 2>/dev/null`.strip
   unless ssl.empty?
     env["LDFLAGS"] = [ENV["LDFLAGS"], "-L#{ssl}/lib"].compact.join(" ")
     env["CFLAGS"]  = [ENV["CFLAGS"],  "-I#{ssl}/include"].compact.join(" ")
   end
-  cfg = ENV["MRUBY_CONFIG"] || File.join(ROOT, "build_config", "r2p2-picoruby-darwin.rb")
-  env["MRUBY_CONFIG"] = File.absolute_path(cfg)
   env
+end
+
+def macos_bin(name, cfg = macos_config)
+  File.join(host_build_root(cfg), "host", "bin", name)
 end
 
 namespace :macos do
@@ -41,21 +47,20 @@ namespace :macos do
     abort "missing prerequisites" unless ok
   end
 
-  desc "Host-native build of the fetched picoruby tree into ./build"
+  desc "Host-native build of the fetched picoruby tree (./build/host, or ./build/<config>/host for another MRUBY_CONFIG)"
   task build: :setup do
     sh macos_build_env, "cd #{PICORUBY_SRC.shellescape} && rake"
   end
 
   desc "Build, then check that writing to a peer-closed TCP socket does not kill the picoruby runner"
   task test: :build do
-    ruby File.join(ROOT, "mrbgems", "hal-socket-darwin", "test", "nosigpipe_test.rb"),
-         File.join(BUILD_DIR, "host", "bin", "picoruby")
+    ruby File.join(ROOT, "mrbgems", "hal-socket-darwin", "test", "nosigpipe_test.rb"), macos_bin("picoruby")
   end
 
   desc "Run the r2p2 shell, or APP=path/to.rb on the picoruby runner"
   task :run do
-    r2p2 = File.join(BUILD_DIR, "host", "bin", "r2p2")
-    pr   = File.join(BUILD_DIR, "host", "bin", "picoruby")
+    r2p2 = macos_bin("r2p2")
+    pr   = macos_bin("picoruby")
     if (app = ENV["APP"])
       raise "Not built. Run `rake macos:build` first." unless File.executable?(pr)
       exec({}, pr, app)
@@ -134,13 +139,10 @@ namespace :macos do
     C_MAIN
 
     single_cfg = File.join(ROOT, "build_config", "r2p2-picoruby-darwin-single.rb")
-    env = macos_build_env.merge(
-      "MRUBY_CONFIG"         => File.absolute_path(single_cfg),
-      "R2P2_SINGLE_GEM_PATH" => gem_dir,
-    )
+    env = macos_build_env(single_cfg).merge("R2P2_SINGLE_GEM_PATH" => gem_dir)
     sh env, "cd #{PICORUBY_SRC.shellescape} && rake"
 
     puts ""
-    puts "Single binary built: #{File.join(BUILD_DIR, "host", "bin", name)}"
+    puts "Single binary built: #{macos_bin(name, single_cfg)}"
   end
 end

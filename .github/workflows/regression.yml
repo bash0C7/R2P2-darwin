@@ -1,8 +1,8 @@
 name: Regression
 
-# The full sweep: every example linked for a real device and built for the
-# Simulator. Too slow to gate a PR, so it runs on a schedule and on demand.
-# Its real job is catching drift the repo cannot see in its own diff —
+# The full sweep: every example linked for a real device, built for the
+# Simulator and observed. Too slow to gate a PR, so it runs on a schedule and on
+# demand. Its real job is catching drift the repo cannot see in its own diff —
 # upstream picoruby master moves independently.
 on:
   workflow_dispatch:
@@ -45,7 +45,10 @@ jobs:
       - name: Cache host build
         uses: actions/cache@v6
         with:
-          path: build/host
+          path: |
+            build/host
+            build/r2p2-picoruby-host
+            build/r2p2-picoruby-darwin-ble
           key: build-host-${{ steps.picoruby.outputs.sha }}-${{ hashFiles('build_config/**', 'bridge/**') }}
 
       - run: rake regress:unit
@@ -55,7 +58,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
-      # One example's failure must not cancel the other seven — the point of a
+      # One example's failure must not cancel the other examples — the point of a
       # sweep is the whole picture.
       fail-fast: false
       matrix:
@@ -86,7 +89,7 @@ jobs:
           path: build
           key: build-${{ matrix.example }}-${{ steps.picoruby.outputs.sha }}-${{ hashFiles('build_config/**', 'bridge/**') }}
 
-      - name: Device link check + Simulator build
+      - name: Device link check + Simulator build + observe
         run: rake regress:one
         env:
           EXAMPLE: ${{ matrix.example }}

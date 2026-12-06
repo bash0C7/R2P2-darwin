@@ -19,7 +19,8 @@ same `BLE` API as the rp2040 examples and contains no platform-specific code.
 
 ## Running it
 
-The host build with the BLE config produces `./build/host/bin/picoruby`:
+The host build with the BLE config produces
+`./build/r2p2-picoruby-darwin-ble/host/bin/picoruby`:
 
 ```sh
 MRUBY_CONFIG=build_config/r2p2-picoruby-darwin-ble.rb rake macos:build
@@ -32,7 +33,7 @@ from an app bundle that declares `NSBluetoothAlwaysUsageDescription` (see
 ```sh
 app=~/Applications/PicoRubyBLE.app
 mkdir -p "$app/Contents/MacOS"
-cp build/host/bin/picoruby "$app/Contents/MacOS/picoruby-bin"
+cp build/r2p2-picoruby-darwin-ble/host/bin/picoruby "$app/Contents/MacOS/picoruby-bin"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
