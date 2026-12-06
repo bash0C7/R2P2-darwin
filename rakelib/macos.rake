@@ -49,7 +49,7 @@ namespace :macos do
 
   desc "Host-native build of the fetched picoruby tree (./build/host, or ./build/<config>/host for another MRUBY_CONFIG)"
   task build: :setup do
-    sh macos_build_env, "cd #{PICORUBY_SRC.shellescape} && rake"
+    host_mruby_build(macos_build_env, macos_config)
   end
 
   desc "Build, then check that writing to a peer-closed TCP socket does not kill the picoruby runner"

@@ -363,9 +363,15 @@ for each example namespace (`ios:repl`, `ios:vperiph`, `ios:torch`,
 processes: the `regress:unit` steps and, for every example, the steps `gen`,
 `device:lib`, `device:check`, `lib`, `build` and `observe` in that order
 (`observe` only where the example defines an observe task). mruby builds run
-one at a time, at most two `xcodebuild` steps run at a time, one observe runs
-at a time on the iPhone Simulator and one on the watchOS Simulator, and
-everything else runs concurrently. A step prints `PASS`, `FAIL` or `SKIP` with
+one at a time, at most two `xcodebuild` steps run at a time, watchOS observes
+run one at a time, and everything else runs concurrently. iPhone observes run
+concurrently on `SIM_SLOTS` Simulators, by default the smaller of half the CPU
+cores and the memory divided by 4 GiB, capped at the number of iPhone observes.
+Beyond the first, each is created as `r2p2-observe-<n>` with the pinned
+Simulator's device type and runtime, booted, and deleted when the run ends. On
+Ctrl-C or TERM the run stops the running steps, marks the rest `SKIP`, and
+deletes them too; `rake regress:clean_sims` deletes any a killed run left
+behind. A step prints `PASS`, `FAIL` or `SKIP` with
 its duration. `lib` starts once `device:check` has finished, passed or not;
 any other failed step makes the later steps of that example `SKIP`. Per-step
 logs are `build/regress/<step>.log`. The

@@ -2,6 +2,7 @@ require "shellwords"
 require "rbconfig"
 require "digest"
 require_relative "rakelib/devicectl"
+require_relative "rakelib/regress"
 
 ROOT          = __dir__
 PICORUBY_REPO = ENV["PICORUBY_REPO"] || "https://github.com/picoruby/picoruby.git"
@@ -25,6 +26,11 @@ def host_env(cfg)
   mruby_env(cfg).merge("MRUBY_BUILD_DIR" => host_build_root(cfg))
 end
 
+def host_mruby_build(env, cfg)
+  host = File.join(host_build_root(cfg), "host")
+  mruby_build(env, File.join(host, ".r2p2-inputs"), File.join(host, "lib", "libmruby.a"))
+end
+
 def build_config_path(config)
   File.absolute_path(config, File.join(ROOT, "build_config"))
 end
@@ -33,17 +39,59 @@ def repo_files(*pathspecs)
   IO.popen(["git", "-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *pathspecs], &:read).split("\0")
 end
 
+def picoruby_sha
+  return "" unless File.directory?(File.join(PICORUBY_SRC, ".git"))
+  `git -C #{PICORUBY_SRC.shellescape} rev-parse HEAD`.strip
+end
+
+def repo_gem_files
+  rakes = repo_files(":(glob)mrbgems/**/mrbgem.rake", ":(glob)examples/**/mrbgem.rake").sort
+  [rakes, repo_files(*rakes.map { |f| File.dirname(f) }).sort.select { |f| File.file?(File.join(ROOT, f)) }]
+end
+
+def file_digests(files)
+  files.map { |f| "#{f} #{Digest::SHA256.file(File.join(ROOT, f)).hexdigest}" }
+end
+
 def build_stamp(config)
   cfg = build_config_path(config)
-  sha = if File.directory?(File.join(PICORUBY_SRC, ".git"))
-          `git -C #{PICORUBY_SRC.shellescape} rev-parse HEAD`.strip
-        else
-          ""
-        end
-  rakes = repo_files(":(glob)mrbgems/**/mrbgem.rake", ":(glob)examples/**/mrbgem.rake").sort
-  files = repo_files(*rakes.map { |f| File.dirname(f) }).sort.select { |f| File.file?(File.join(ROOT, f)) }
-  rake_digests = rakes.map { |f| "#{f} #{Digest::SHA256.file(File.join(ROOT, f)).hexdigest}" }
-  Digest::SHA256.hexdigest([sha, Digest::SHA256.file(cfg).hexdigest, *rake_digests, *files].join("\n"))
+  rakes, files = repo_gem_files
+  Digest::SHA256.hexdigest([picoruby_sha, Digest::SHA256.file(cfg).hexdigest, *file_digests(rakes), *files].join("\n"))
+end
+
+MRUBY_BUILD_ENV = /\A(PICORB_|MRB_|MRUBY_|R2P2_|TARGET_|IOS_MIN\z|WATCHOS_MIN\z|SPINEL\z|CONFIG\z|OS\z|TEST_TASK\z|(CC|CXX|LD|AR|YACC|CFLAGS|CXXFLAGS|LDFLAGS)\z)/
+
+def mruby_inputs_digest(env)
+  return nil unless env["MRUBY_CONFIG"].start_with?(File.join(ROOT, "build_config", ""))
+  return nil unless `git -C #{PICORUBY_SRC.shellescape} status --porcelain --ignore-submodules=none`.empty?
+  gem_files = Dir.glob("{mrbgems,examples}/**/mrbgem.rake", base: ROOT).flat_map do |rake|
+    dir = File.dirname(rake)
+    tracked = repo_files(dir)
+    next tracked unless tracked.empty?
+    Dir.glob("#{dir}/**/*", File::FNM_DOTMATCH, base: ROOT)
+  end
+  files = (repo_files("build_config") + gem_files).uniq.sort.select { |f| File.file?(File.join(ROOT, f)) }
+  vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
+  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars, *file_digests(files)].join("\n"))
+end
+
+def mruby_build_record(inputs, output)
+  stat = File.stat(output)
+  "#{inputs} #{stat.size} #{stat.mtime.to_r}"
+end
+
+def mruby_build(env, record, output)
+  want = mruby_inputs_digest(env)
+  if want && File.file?(output) && File.file?(record) && File.read(record) == mruby_build_record(want, output)
+    puts "#{output.sub("#{ROOT}/", "")}: picoruby, build_config and this repo's gems unchanged since it was built — not running the mruby build"
+    return File.read(record)
+  end
+  rm_f record
+  sh env, "cd #{PICORUBY_SRC.shellescape} && rake"
+  yield if block_given?
+  return nil unless want && File.file?(output) && mruby_inputs_digest(env) == want
+  File.write(record, mruby_build_record(want, output))
+  File.read(record)
 end
 
 # mruby's compile rule rebuilds an object only when its .c is newer, so a
@@ -68,18 +116,25 @@ end
 # Cross-build libmruby.a with the given build_config and stage the archive +
 # picoruby headers under <vendor_dir>. `build_name` is the MRuby build name (the
 # build/<name>/ output dir). Shared by each example's lib task.
-def stage_libmruby(config, build_name, vendor_dir)
+def stage_libmruby(config, build_name, vendor_dir, &after_build)
   stamp = invalidate_stale_build(config, build_name)
   cfg = build_config_path(config)
-  sh mruby_env(cfg), "cd #{PICORUBY_SRC.shellescape} && rake"
-  File.write(File.join(BUILD_DIR, build_name, ".r2p2-build-stamp"), stamp)
-  lib = File.join(BUILD_DIR, build_name, "lib", "libmruby.a")
+  dir = File.join(BUILD_DIR, build_name)
+  lib = File.join(dir, "lib", "libmruby.a")
+  built = mruby_build(mruby_env(cfg), File.join(dir, ".r2p2-inputs"), lib, &after_build)
+  File.write(File.join(dir, ".r2p2-build-stamp"), stamp)
   raise "expected #{lib} not found" unless File.file?(lib)
+  staged = File.join(vendor_dir, ".r2p2-staged")
+  if built && File.file?(staged) && File.read(staged) == "#{build_name} #{built}"
+    puts "#{vendor_dir.sub("#{ROOT}/", "")} already holds this #{build_name} libmruby.a — not staging"
+    return
+  end
   rm_rf vendor_dir
   mkdir_p File.join(vendor_dir, "lib")
   mkdir_p File.join(vendor_dir, "include")
   cp lib, File.join(vendor_dir, "lib", "libmruby.a")
   cp_r File.join(PICORUBY_SRC, "include", "."), File.join(vendor_dir, "include")
+  File.write(staged, "#{build_name} #{built}") if built
   puts "Staged #{build_name} libmruby.a + headers under #{vendor_dir}"
 end
 
@@ -263,16 +318,16 @@ FROZEN_SIM_UDID = "A38F6094-C80A-4670-9798-C101B2F38821"   # the iPhone 16e simu
 # Aborts if the N runs disagree — that means an uncontrolled input is still in
 # play. Raw logs land in build/observe/<name>_run<i>.txt; the first OK run's
 # output is saved as build/observe/<name>_golden.txt for future runs to diff.
+def observe_iphone_sim
+  udid = ENV["SIM_UDID"] || FROZEN_SIM_UDID
+  return udid if `xcrun simctl list devices available`.include?(udid)
+  udid = first_available_sim("iPhone")
+  warn "observe: frozen simulator not on this host; using #{udid} (set SIM_UDID to pin one)"
+  udid
+end
+
 def observe(name, app, bundle_id, golden:, launch_args: [], device_label: "iPhone")
-  if device_label == "iPhone"
-    udid = ENV["SIM_UDID"] || FROZEN_SIM_UDID
-    unless `xcrun simctl list devices available`.include?(udid)
-      udid = first_available_sim("iPhone")
-      warn "observe: frozen simulator not on this host; using #{udid} (set SIM_UDID to pin one)"
-    end
-  else
-    udid = first_available_sim(device_label)
-  end
+  udid = device_label == "iPhone" ? observe_iphone_sim : first_available_sim(device_label)
   sh "xcrun simctl bootstatus #{udid} -b"
   n    = Integer(ENV["OBSERVE_N"] || 5)
   observe_dir = File.join(BUILD_DIR, "observe")
@@ -549,15 +604,10 @@ namespace :watchos do
     namespace :device do
       desc "Cross-build libmruby.a for watchOS device (arm64_32) and stage under examples/watchos/led-toggle/Vendor (env: WATCHOS_MIN)"
       task lib: :setup do
-        stage_libmruby("r2p2-picoruby-watchos-device.rb", "watchos-device", watch_vendor)
-        # stage_libmruby copies the fat/arm64 archive mruby just built; the
-        # physical watch needs arm64_32. Recompile in place and re-stage so
-        # Vendor/lib never ends up with an arch the device can't run.
-        sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
-           "watchos-device r2p2-picoruby-watchos-device.rb"
-        lib = File.join(BUILD_DIR, "watchos-device", "lib", "libmruby.a")
-        cp lib, File.join(watch_vendor, "lib", "libmruby.a")
-        puts "Re-staged arm64_32 libmruby.a under #{watch_vendor}"
+        stage_libmruby("r2p2-picoruby-watchos-device.rb", "watchos-device", watch_vendor) do
+          sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
+             "watchos-device r2p2-picoruby-watchos-device.rb"
+        end
       end
 
       desc "Build the Watch LED Toggle app, signed, for the connected Apple Watch"
@@ -729,11 +779,10 @@ namespace :watchos do
       task lib: :setup do
         a = external_app("watchos")
         cfg, = app_env("MRUBY_CONFIG_DEVICE")
-        stage_libmruby(cfg, a[:device_build], a[:vendor])
-        sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
-           "#{a[:device_build].shellescape} #{cfg.shellescape}"
-        cp File.join(BUILD_DIR, a[:device_build], "lib", "libmruby.a"), File.join(a[:vendor], "lib", "libmruby.a")
-        puts "Re-staged arm64_32 libmruby.a under #{a[:vendor]}"
+        stage_libmruby(cfg, a[:device_build], a[:vendor]) do
+          sh "ruby #{File.join(ROOT, "build_config", "recompile_arm64_32.rb").shellescape} " \
+             "#{a[:device_build].shellescape} #{cfg.shellescape}"
+        end
       end
 
       desc "Build the external watch app, signed, for the connected Apple Watch (#{EXTERNAL_APP_ENV_DESC})"
@@ -770,7 +819,7 @@ task default: :ios
 namespace :host do
   desc "Host build of picoruby (for the bridge smoke test)"
   task lib: :setup do
-    sh host_env(SMOKE_CONFIG), "cd #{PICORUBY_SRC.shellescape} && rake"
+    host_mruby_build(host_env(SMOKE_CONFIG), SMOKE_CONFIG)
   end
 end
 
@@ -830,11 +879,9 @@ REGRESSION_EXAMPLES = EXAMPLE_DIRS.keys
 
 REGRESS_LOG_DIR = File.join(BUILD_DIR, "regress")
 
-RegressStep = Struct.new(:name, :cmd, :env, :lock, :deps, :after, keyword_init: true)
-REGRESS_LOCKS = { mruby: 1, xcode: 2, sim: 1, watch_sim: 1 }.freeze
 
 def regress_step(name, cmd, env: {}, lock: nil, deps: [], after: [])
-  RegressStep.new(name: name, cmd: cmd, env: env, lock: lock, deps: deps, after: after)
+  Regress::Step.new(name: name, cmd: cmd, env: env, lock: lock, deps: deps, after: after)
 end
 
 def rake_step(task, name: task, env: {}, deps: [], after: [])
@@ -886,65 +933,10 @@ def example_steps(ns, device: true, sim: true, observe: Rake::Task.task_defined?
   [gen, *dev, *sims]
 end
 
-def regress_log(name)
-  File.join(REGRESS_LOG_DIR, "#{name.gsub(/[^\w.\[\]-]/, '_')}.log")
-end
-
 def regress(steps)
-  names = steps.map(&:name)
-  unknown = steps.flat_map { |s| s.deps + s.after }.uniq - names
-  abort "regress: steps wait on steps that are not in the run: #{unknown.join(', ')}" unless unknown.empty?
-  mkdir_p REGRESS_LOG_DIR
-  started = Time.now
-  results = {}
-  pending = steps.dup
-  running = 0
-  in_use = Hash.new(0)
-  lock = Mutex.new
-  done = ConditionVariable.new
-  report = ->(status, name, secs) { puts format("%-4s %7s  %s", status, secs ? format("%.1fs", secs) : "", name); $stdout.flush }
-
-  lock.synchronize do
-    until pending.empty? && running.zero?
-      loop do
-        blocked = pending.select { |s| s.deps.any? { |d| results.key?(d) && results[d] != :pass } }
-        break if blocked.empty?
-        blocked.each { |s| results[s.name] = :skip; pending.delete(s); report.("SKIP", s.name, nil) }
-      end
-      ready = pending.select { |s| s.deps.all? { |d| results[d] == :pass } && s.after.all? { |a| results.key?(a) } }
-      ready.each do |s|
-        next if s.lock && in_use[s.lock] >= REGRESS_LOCKS[s.lock]
-        pending.delete(s)
-        in_use[s.lock] += 1 if s.lock
-        running += 1
-        Thread.new do
-          t0 = Time.now
-          ok = false
-          begin
-            ok = system(s.env, *s.cmd, chdir: ROOT, out: regress_log(s.name), err: [:child, :out])
-          ensure
-            lock.synchronize do
-              results[s.name] = ok ? :pass : :fail
-              in_use[s.lock] -= 1 if s.lock
-              running -= 1
-              done.signal
-              report.(ok ? "PASS" : "FAIL", s.name, Time.now - t0)
-            end
-          end
-        end
-      end
-      done.wait(lock) unless pending.empty? && running.zero?
-    end
-  end
-
-  failed = results.select { |_, r| r == :fail }.keys
-  failed.each do |name|
-    puts "\n===== #{name} FAILED — last 30 lines of #{regress_log(name)} ====="
-    puts File.exist?(regress_log(name)) ? File.readlines(regress_log(name)).last(30).join : "(no log)"
-  end
-  passed = results.count { |_, r| r == :pass }
-  puts format("\n%d/%d passed in %.1fs", passed, results.size, Time.now - started)
-  bad = results.reject { |_, r| r == :pass }.keys
+  run = Regress.run(steps, root: ROOT, log_dir: REGRESS_LOG_DIR, base_sim: -> { observe_iphone_sim })
+  abort "regress interrupted" if run[:interrupted]
+  bad = run[:results].reject { |_, r| r == :pass }.keys
   abort "regression failed: #{bad.join(', ')}" unless bad.empty?
 end
 
@@ -959,7 +951,7 @@ namespace :regress do
     regress(REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns, sim: false) })
   end
 
-  desc "Build every example for the Simulator and observe its launch"
+  desc "Build every example for the Simulator and observe its launch (env: SIM_SLOTS)"
   task :sim do
     regress(REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns, device: false) })
   end
@@ -973,6 +965,11 @@ namespace :regress do
     regress(example_steps(ns))
   end
 
+  desc "Shut down and delete the #{Regress::SIM_PREFIX}* Simulators a killed regress left behind"
+  task :clean_sims do
+    Regress.delete_sims
+  end
+
   # Emits the example list as JSON so .github/workflows/regression.yml can build
   # its matrix from it. Keeps IOS_EXAMPLES the single place an example is
   # declared — a new example joins CI without anyone editing the workflow.
@@ -983,7 +980,7 @@ namespace :regress do
   end
 end
 
-desc "Full regression in one parallel run: the regress:unit checks, and per example the device link check, the Simulator build and observe"
+desc "Full regression in one parallel run: the regress:unit checks, and per example the device link check, the Simulator build and observe (env: SIM_SLOTS)"
 task :regress do
   regress(unit_steps + REGRESSION_EXAMPLES.flat_map { |ns| example_steps(ns) })
 end

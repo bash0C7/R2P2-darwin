@@ -56,6 +56,17 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   gemのsourceとheaderの中身はstampに入れず、mrubyに追わせる。
   stampを回避してbuildするpath（`recompile_arm64_32.rb`の直接起動など）を足すときは、
   stampの更新も一緒に足す
+- **入力が変わっていないmrubyのbuildは、mrubyのrakeを起動しない（`mruby_build`）。** 本家は設定を読み込むたびに
+  `src/version.c`を書き直し、`picoruby-shell`の`shell_executables`を消して作り直すので、rakeを起動すると
+  変更が無くてもcompileとarchiveをやり直す。`mruby_build`は、成功したbuildの出力dirの`.r2p2-inputs`に
+  「picorubyのSHA + `xcrun clang --version` + buildに効く環境変数（`MRUBY_BUILD_ENV`）+ `build_config/`と
+  本repoのgemの全fileの中身のdigest」を記録し（`picoruby-bench_tick`のようにgem dirごとgit-ignoreされた生成物のgemは、
+  dirの中のfile全部を数える）、archiveのsizeとmtimeを添える。digestもarchiveも一致すればrakeを飛ばす。
+  build中に入力が変わったとき、vendor/picorubyに`git status`で見える変更があるとき、configが`build_config/`の外
+  （external app）のときは記録せず、次もrakeを起動する。stageも、`Vendor/.r2p2-staged`が同じ記録を指していれば飛ばす。
+  buildの入力を足すとき（configが読む環境変数、本repoの外のfile）は`mruby_inputs_digest`にも足す。
+  gemがbuild中に作る成果物（`hal-ble-darwin`のSwift dylibなど）は、gemの`build_dir`の下に置く。gemのdirに置くと、
+  rakeを飛ばしたときに消えたままになる
 - **`rake setup`がprism templateを生成し直すのは、`include/prism/ast.h`が無いか、`templates/`か
   `config.yml`のほうが新しいcopyだけ。** 毎回生成すると、`ast.h`をincludeするobjectが毎回compileし直される。
   `rake refresh`は、vendor/picorubyのsubmoduleに加えてtop levelも`git clean -ffdx`し、
@@ -104,13 +115,19 @@ Swift / Xcode projectのbuild・Simulatorと実機の起動・log取得はこち
 実機・実serviceが使えないなら、その旨を1行報告して完了宣言を保留する。
 
 全exampleの横断確認は`rake regress`。unit stepと、各exampleの`gen` → `device:lib` → `device:check` →
-`lib` → `build` → `observe`を1回の並列実行で回し（mrubyのbuildは直列、xcodebuildは最大2つ、observeは
-iPhoneとwatchのSimulatorごとに直列）、失敗したstepの後続はSKIPになる。ただし`lib`は`device:check`の
+`lib` → `build` → `observe`を1回の並列実行で回し（mrubyのbuildは直列、xcodebuildは最大2つ、watchのobserveは
+直列、iPhoneのobserveは`SIM_SLOTS`台のSimulatorで並列）、失敗したstepの後続はSKIPになる。ただし`lib`は`device:check`の
 成否を問わず、その終了を待って始まる（device用archiveを`Vendor`に残さないため）。step単位のlogは`build/regress/`に残り、失敗かSKIPが
 あれば最後にまとめて落ちる。1 exampleだけなら`rake <example>:verify`（そのexampleの`test_*.rb`を含む）か
 `EXAMPLE=ios:torch rake regress:one`。CIでは
 `.github/workflows/regression.yml` が同じ `regress:one` をexampleごとに並列で回す（週次 + 手動）。
 matrixは `rake regress:examples` から作るので、exampleを足してもworkflowの編集は要らない。
+
+regressのschedulerとSimulatorの台数制御は`rakelib/regress.rb`にあり、`rakelib/test_regress.rb`が偽の`xcrun`を
+PATHに置いて、Simulatorを使わずに確かめる。stepは自分のprocess groupで走り、regressはINTとTERMを受けると
+各groupへTERMを送る。テストのprocessでは`Regress.run`にsignalをtrapさせない（`signals: []`）。trapの経路は
+子processで走らせて、そこへTERMを送って確かめる。テストのprocess自身がtrapすると、外側のregressがTERMを送っても
+テストが終わらない
 
 device系rakeをtmux / subagentから回すときはcommand側で `LANG` と `RBENV_VERSION` を明示する。
 端末名に非ASCIIがあると `devicectl` / `xcodebuild -showdestinations` の出力に対するRakefileの
