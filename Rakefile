@@ -63,7 +63,12 @@ MRUBY_BUILD_ENV = /\A(PICORB_|MRB_|MRUBY_|R2P2_|TARGET_|IOS_MIN\z|WATCHOS_MIN\z|
 def mruby_inputs_digest(env)
   return nil unless env["MRUBY_CONFIG"].start_with?(File.join(ROOT, "build_config", ""))
   return nil unless `git -C #{PICORUBY_SRC.shellescape} status --porcelain --ignore-submodules=none`.empty?
-  _, gem_files = repo_gem_files
+  gem_files = Dir.glob("{mrbgems,examples}/**/mrbgem.rake", base: ROOT).flat_map do |rake|
+    dir = File.dirname(rake)
+    tracked = repo_files(dir)
+    next tracked unless tracked.empty?
+    Dir.glob("#{dir}/**/*", File::FNM_DOTMATCH, base: ROOT)
+  end.select { |f| File.file?(File.join(ROOT, f)) }
   vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
   Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars,
                             *file_digests((repo_files("build_config") + gem_files).uniq.sort)].join("\n"))
