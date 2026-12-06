@@ -331,7 +331,7 @@ unless every run is OK:
 
 - *OK* — the example's expected line appears in the captured output and no new
   crash report landed. The expected line is declared per example in the Rakefile's `IOS_EXAMPLES` table
-  (`parity: ALL OK` for repl, `[Torch] VM starting` for torch, and so on);
+  (`parity: ALL OK` for repl, `torch: blinking every 0.5s`, which torch's `app.rb` prints, and so on);
   `watchos:led:observe` expects `[WatchLEDToggle] VM opened` on a watchOS
   Simulator. torch's observe launches the app with `--autorun`, which makes
   the app run `app.rb` at launch.

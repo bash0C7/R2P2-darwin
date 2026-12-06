@@ -1,6 +1,7 @@
 require "torch"
 
 torch = Torch.new
+puts "torch: blinking every 0.5s"
 
 loop do
   torch.on

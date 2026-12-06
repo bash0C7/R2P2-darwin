@@ -3,12 +3,13 @@
 English: [README.md](README.md)
 
 組み込み開発のhello worldである「Lチカ」の、iOS版です。プログラム全体が`app.rb`の
-10行で、マイコン版とまったく同じ読み味です。
+11行で、マイコン版とまったく同じ読み味です。
 
 ```ruby
 require "torch"
 
 torch = Torch.new
+puts "torch: blinking every 0.5s"
 
 loop do
   torch.on
@@ -129,7 +130,7 @@ rake ios:torch:device:all   # 接続済み・署名済みのiPhoneが要る
 | `rake ios:torch:gen` | `project.yml`から`Torch.xcodeproj`を生成 |
 | `rake ios:torch:build` | Simulator向けにビルド |
 | `rake ios:torch:run` | Simulatorを起動しインストールしてlaunch |
-| `rake ios:torch:observe` | 固定Simulatorで`--autorun`付きで繰り返し起動し各runを分類（golden: `vm_open`直前に出る`[Torch] VM starting`） |
+| `rake ios:torch:observe` | 固定Simulatorで`--autorun`付きで繰り返し起動し各runを分類（golden: `app.rb`が出す`torch: blinking every 0.5s`） |
 | `rake ios:torch:device:lib` | device SDK（iphoneos arm64）向けに`libmruby.a`をクロスビルド |
 | `rake ios:torch:device:check` | 署名なしでgeneric device向けにリンク（実機不要） |
 | `rake ios:torch:device:build` | 接続済みデバイス向けに署名してビルド |
