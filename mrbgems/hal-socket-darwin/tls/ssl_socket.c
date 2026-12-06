@@ -565,13 +565,3 @@ SSLSocket_remote_port(picorb_state *vm, picorb_ssl_socket_t *ssl_sock)
   if (!ssl_sock) return -1;
   return ssl_sock->port;
 }
-
-void
-mrb_hal_socket_darwin_gem_init(mrb_state *mrb)
-{
-}
-
-void
-mrb_hal_socket_darwin_gem_final(mrb_state *mrb)
-{
-}

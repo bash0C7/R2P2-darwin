@@ -46,6 +46,12 @@ namespace :macos do
     sh macos_build_env, "cd #{PICORUBY_SRC.shellescape} && rake"
   end
 
+  desc "Build, then check that writing to a peer-closed TCP socket does not kill the picoruby runner"
+  task test: :build do
+    ruby File.join(ROOT, "mrbgems", "hal-socket-darwin", "test", "nosigpipe_test.rb"),
+         File.join(BUILD_DIR, "host", "bin", "picoruby")
+  end
+
   desc "Run the r2p2 shell, or APP=path/to.rb on the picoruby runner"
   task :run do
     r2p2 = File.join(BUILD_DIR, "host", "bin", "r2p2")
