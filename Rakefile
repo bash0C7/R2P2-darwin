@@ -72,7 +72,17 @@ def mruby_inputs_digest(env)
   end
   files = (repo_files("build_config") + gem_files).uniq.sort.select { |f| File.file?(File.join(ROOT, f)) }
   vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
-  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars, *file_digests(files)].join("\n"))
+  Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars, *file_digests(files),
+                            *external_gem_digests(env["MRUBY_CONFIG"])].join("\n"))
+end
+
+# A build_config that pulls in picoruby-ppism compiles it from the sibling
+# mruby_pl checkout (rakelib/ppism.rake's PPISM_DIR), outside this repo, so
+# its files are inputs the repo-file digest above cannot see.
+def external_gem_digests(cfg)
+  return [] unless File.file?(cfg) && File.read(cfg).include?("picoruby-ppism")
+  Dir.glob(File.join(PPISM_DIR, "**", "*")).select { |f| File.file?(f) }.sort
+     .map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
 end
 
 def mruby_build_record(inputs, output)
@@ -1000,17 +1010,17 @@ end
   end
 end
 
-desc "Compile + run the bridge smoke test on the host"
-task smoke: "host:lib" do
-  lib    = File.join(host_build_root(SMOKE_CONFIG), "host", "lib", "libmruby.a")
-  out    = "/tmp/picoruby_smoke"
+# Links bridge/picoruby_bridge.c plus `main_c` against a host build's
+# libmruby.a into the executable `out`.
+def link_bridge(config, main_c, out)
+  lib = File.join(host_build_root(config), "host", "lib", "libmruby.a")
 
-  # Defines must match what the host build (r2p2-picoruby-host.rb) compiled
-  # libmruby.a with, so the bridge sees the same ABI (no-boxing, int64,
-  # estalloc, task scheduler). MRB_BASELINE_PROFILE=1 is not in the config:
-  # picoruby-mruby adds it build-wide whenever PICORB_PLATFORM_POSIX is set,
-  # and it changes sizeof(mrb_state). Audit against the `-D` flags of a
-  # `rake -v` build log when either side changes.
+  # Defines must match what the host build compiled libmruby.a with, so the
+  # bridge sees the same ABI (no-boxing, int64, estalloc, task scheduler).
+  # MRB_BASELINE_PROFILE=1 is not in the config: picoruby-mruby adds it
+  # build-wide whenever PICORB_PLATFORM_POSIX is set, and it changes
+  # sizeof(mrb_state). Audit against the `-D` flags of a `rake -v` build log
+  # when either side changes.
   defines = %w[
     PICORB_ALLOC_ESTALLOC PICORB_ALLOC_ALIGN=8
     MRB_NO_BOXING MRB_INT64 MRB_UTF8_STRING
@@ -1022,24 +1032,34 @@ task smoke: "host:lib" do
 
   # picoruby.h uses angle-bracket includes for mrc_common.h (mruby-compiler),
   # mruby.h (picoruby-mruby/lib/mruby), and prism.h (mruby-compiler/lib/prism).
-  # The smoke build's include/ supplies the generated presym/id.h.
+  # The host build's include/ supplies the generated presym/id.h.
   # task.h is in mruby-task/include.
   includes = [
     File.join(PICORUBY_SRC, "include"),
     File.join(PICORUBY_SRC, "mrbgems", "mruby-compiler", "include"),
     File.join(PICORUBY_SRC, "mrbgems", "mruby-compiler", "lib", "prism", "include"),
+    # Newer picoruby keeps prism under vendor/ and generates ast.h into the
+    # build tree.
+    File.join(PICORUBY_SRC, "mrbgems", "mruby-compiler", "vendor", "prism", "include"),
+    File.join(host_build_root(config), "prism", "include"),
     File.join(PICORUBY_SRC, "mrbgems", "picoruby-mruby", "lib", "mruby", "include"),
     File.join(PICORUBY_SRC, "mrbgems", "picoruby-mruby", "include"),
-    File.join(host_build_root(SMOKE_CONFIG), "host", "include"),
+    File.join(host_build_root(config), "host", "include"),
     File.join(PICORUBY_SRC, "mrbgems", "picoruby-mruby", "lib", "mruby",
               "mrbgems", "mruby-task", "include"),
     File.join(ROOT, "bridge"),
   ].map { |p| "-I #{p.shellescape}" }.join(" ")
 
   sh "clang #{defines} #{includes} " \
-     "#{File.join(ROOT, "bridge", "smoke_test.c").shellescape} " \
+     "#{File.join(ROOT, "bridge", main_c).shellescape} " \
      "#{File.join(ROOT, "bridge", "picoruby_bridge.c").shellescape} " \
      "#{lib.shellescape} -o #{out.shellescape}"
+end
+
+desc "Compile + run the bridge smoke test on the host"
+task smoke: "host:lib" do
+  out = "/tmp/picoruby_smoke"
+  link_bridge(SMOKE_CONFIG, "smoke_test.c", out)
   sh out
 end
 
