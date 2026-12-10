@@ -64,14 +64,71 @@ struct ContentView: View {
       puts "#{n}\\t#{ti.round(4)}\\t#{ta.round(4)}\\t#{tg.round(4)}\\t#{aot_x.round(1)}x\\t#{gpu_x.round(1)}x"
     end
     """
+    // Perl runs through picoruby-ppism: it becomes Ruby source, which the same
+    // prism + mruby compiler turns into bytecode. The output shows that Ruby
+    // first, then what the program printed. Any of the three parsers gives
+    // the same tree, so switching them must not change the output.
+    @State private var perlSource: String = #"""
+    # Perl on PicoRuby: TIMTOWTDI
+    sub fib { my $n = shift; return $n < 2 ? $n : fib($n - 1) + fib($n - 2) }
+    print "fib(20) = ", fib(20), "\n";
+
+    for my $i (1 .. 15) {
+      print $i % 15 == 0 ? "FizzBuzz"
+          : $i % 5 == 0  ? "Buzz"
+          : $i % 3 == 0  ? "Fizz"
+          :                $i;
+      print "\n";
+    }
+
+    my @langs = qw(Perl Ruby);
+    print "There's more than ", scalar(@langs) - 1, " way to do it\n";
+    """#
+    @State private var language: Language = Self.launchLanguage
+    @State private var parser: String = Self.launchParser
     @State private var output: String = ""
     @FocusState private var editorFocused: Bool
+
+    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl" }
+
+    // `--perl` starts in Perl and `--parser=<name>` picks the parser, so a
+    // launch from `simctl` can show the Perl path without a tap.
+    private static var launchLanguage: Language {
+        CommandLine.arguments.contains("--perl") ? .perl : .ruby
+    }
+    private static var launchParser: String {
+        let given = CommandLine.arguments
+            .first { $0.hasPrefix("--parser=") }?
+            .dropFirst("--parser=".count)
+        return given.map(String.init).flatMap { PerlSource.parsers.contains($0) ? $0 : nil } ?? "lrama"
+    }
+
+    private var editorText: Binding<String> {
+        language == .perl ? $perlSource : $source
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                TextEditor(text: $source)
+                Picker("Language", selection: $language) {
+                    ForEach(Language.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .padding([.horizontal, .top])
+
+                if language == .perl {
+                    Picker("Parser", selection: $parser) {
+                        ForEach(PerlSource.parsers, id: \.self) { Text($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding([.horizontal, .top])
+                }
+
+                TextEditor(text: editorText)
                     .font(.system(.body, design: .monospaced))
+                    // Perl and Ruby both break on curly quotes and auto-caps.
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .frame(height: 140)
@@ -89,7 +146,7 @@ struct ContentView: View {
                 .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
                 .padding()
             }
-            .navigationTitle("PicoRuby Runner")
+            .navigationTitle(language == .perl ? "Perl on PicoRuby" : "PicoRuby Runner")
             // Tap outside the editor to dismiss the keyboard so the output is visible.
             .contentShape(Rectangle())
             .onTapGesture { editorFocused = false }
@@ -112,8 +169,11 @@ struct ContentView: View {
         // Dismiss the keyboard so the output area is visible after running.
         editorFocused = false
         // Run picoruby on a background thread to avoid blocking SwiftUI layout.
+        let program = language == .perl
+            ? PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
+            : PerlSource.straightenQuotes(source)
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let cstr = repl_eval(self.source) else {
+            guard let cstr = repl_eval(program) else {
                 NSLog("[PicoRubyRunner] eval returned NULL")
                 DispatchQueue.main.async {
                     self.output = "(VM failed to start)"

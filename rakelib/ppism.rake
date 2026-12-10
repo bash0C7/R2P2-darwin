@@ -37,3 +37,18 @@ namespace :smoke do
     puts "smoke:ppism: ALL OK"
   end
 end
+
+namespace :ios do
+  namespace :repl do
+    desc "Observe the REPL app launched in Perl mode (--perl), once per parser (env: OBSERVE_N, SIM_UDID)"
+    task :observe_perl do
+      app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
+                      "PicoRubyRunner", "ios:repl:build")
+      %w[descent racc lrama].each do |parser|
+        observe("repl-perl-#{parser}", app, "com.bash0c7.picoruby.PicoRubyRunner",
+                golden: "There's more than 1 way to do it",
+                launch_args: ["--perl", "--parser=#{parser}"])
+      end
+    end
+  end
+end

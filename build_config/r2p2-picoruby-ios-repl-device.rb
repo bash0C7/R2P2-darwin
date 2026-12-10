@@ -66,4 +66,10 @@ MRuby::CrossBuild.new("ios-repl-device") do |conf|
   conf.gembox "shell"
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
+
+  # Perl in the REPL: picoruby-ppism from the sibling mruby_pl checkout
+  # (PPISM_DIR overrides). Its Racc runtime needs mruby-catch, named by path
+  # so it resolves to the vendored mruby's gem.
+  conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
+  conf.gem gemdir: ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
 end

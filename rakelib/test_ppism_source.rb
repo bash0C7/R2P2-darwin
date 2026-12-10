@@ -30,3 +30,47 @@ class TestPpismSource < Minitest::Test
     assert_equal "print 1;\n", roundtrip("print 1;")[0]
   end
 end
+
+# The REPL app builds the same Ruby in Swift (PerlSource.swift); both must
+# agree on every input, including ones that collide with the terminator.
+class TestPerlSourceSwift < Minitest::Test
+  SWIFT = File.expand_path("../examples/ios/repl/Sources/PerlSource.swift", __dir__)
+  CASES = ["print 1;\n", "print 1;", %q(print "a\tb #{1} \\ '";) + "\n",
+           "PPISM_PERL\nPPISM_PERL_\nx\n", "", "\n\n"]
+
+  def test_swift_wrapper_matches_ruby_wrapper
+    require "tmpdir"
+    require "json"
+    Dir.mktmpdir do |dir|
+      main = File.join(dir, "main.swift")
+      cases_json = File.join(dir, "cases.json")
+      File.write(cases_json, CASES.to_json)
+      File.write(main, <<~SWIFT)
+        import Foundation
+        let data = FileManager.default.contents(atPath: CommandLine.arguments[1])!
+        let cases = try! JSONSerialization.jsonObject(with: data) as! [String]
+        let out = cases.map { PerlSource.wrap($0, parser: "racc") }
+        FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
+      SWIFT
+      exe = File.join(dir, "wrap")
+      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      got = JSON.parse(IO.popen([exe, cases_json], &:read))
+      assert_equal CASES.map { |c| PpismSource.wrap(c, :racc) }, got
+    end
+  end
+end
+
+class TestStraightenQuotesSwift < Minitest::Test
+  SWIFT = TestPerlSourceSwift::SWIFT
+
+  def test_curly_quotes_from_the_ios_keyboard_become_straight
+    require "tmpdir"
+    Dir.mktmpdir do |dir|
+      main = File.join(dir, "main.swift")
+      File.write(main, %(print(PerlSource.straightenQuotes("print \\u{201C}hi\\u{201D}, \\u{2018}x\\u{2019};"), terminator: "")\n))
+      exe = File.join(dir, "sq")
+      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      assert_equal %(print "hi", 'x';), IO.popen([exe], &:read)
+    end
+  end
+end
