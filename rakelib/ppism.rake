@@ -15,7 +15,13 @@ namespace :smoke do
       path = "/tmp/picoruby_ppism_case.rb"
       File.write(path, ruby)
       got = `#{cli.shellescape} #{path.shellescape}`
-      got = got.split("# Output\n", 2)[1] || got if ruby.start_with?("Ppism.demo")
+      if ruby.start_with?("Ppism.demo")
+        # demo prints "# Output", the program's output, then "# Ruby (parser)"
+        # on a line of its own, adding a newline when the output lacks one.
+        body = got.split("# Output\n", 2)[1]
+        got = body ? body[0, body.rindex("# Ruby (") || body.size] : got
+        got = got.chomp unless expected.end_with?("\n")
+      end
       ok = got == expected
       failures << label unless ok
       puts "#{ok ? "PASS" : "FAIL"} #{label}"
