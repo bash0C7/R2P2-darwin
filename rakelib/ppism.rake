@@ -52,3 +52,31 @@ namespace :ios do
     end
   end
 end
+
+namespace :smoke do
+  desc "Run mruby_pl's coverage probes through repl_eval (descent) and list where picoruby differs from perl"
+  task ppism_probes: :setup do
+    host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
+    cli = "/tmp/picoruby_repl_eval_ppism"
+    link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
+    require File.expand_path("../test/coverage/coverage", PPISM_DIR)
+    pass = 0
+    fails = []
+    probes = Coverage.load_probes
+    probes.each do |probe|
+      pl = "/tmp/picoruby_ppism_probe.pl"
+      File.write(pl, probe.code)
+      expected = probe.expect || `perl #{pl.shellescape} 2>/dev/null </dev/null`
+      rb = "/tmp/picoruby_ppism_probe.rb"
+      File.write(rb, "Ppism.run(<<'PPISM_PERL_')\n#{probe.code}PPISM_PERL_\n")
+      got = `#{cli.shellescape} #{rb.shellescape} </dev/null`
+      if got == expected
+        pass += 1
+      else
+        fails << "#{probe.area}/#{probe.name}"
+      end
+    end
+    puts fails.map { |f| "FAIL #{f}" }
+    puts "smoke:ppism_probes: #{pass} / #{probes.size} match perl on picoruby (descent)"
+  end
+end
