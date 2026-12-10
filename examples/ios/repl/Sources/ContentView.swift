@@ -69,20 +69,24 @@ struct ContentView: View {
     // first, then what the program printed. Any of the three parsers gives
     // the same tree, so switching them must not change the output.
     @State private var perlSource: String = #"""
-    # Perl on PicoRuby: TIMTOWTDI
-    sub fib { my $n = shift; return $n < 2 ? $n : fib($n - 1) + fib($n - 2) }
-    print "fib(20) = ", fib(20), "\n";
-
-    for my $i (1 .. 15) {
-      print $i % 15 == 0 ? "FizzBuzz"
-          : $i % 5 == 0  ? "Buzz"
-          : $i % 3 == 0  ? "Fizz"
-          :                $i;
-      print "\n";
+    # Perl 5.42 on PicoRuby: TIMTOWTDI
+    use v5.40;
+    class Counter {
+      field $count :param = 0;
+      method inc { $count++; return $self }
+      method count { $count }
     }
+    say "count = ", Counter->new(count => 40)->inc->inc->count;
 
-    my @langs = qw(Perl Ruby);
-    print "There's more than ", scalar(@langs) - 1, " way to do it\n";
+    my %votes;
+    $votes{$_}++ for qw(perl ruby perl perl ruby);
+    say "$_: $votes{$_}" for sort { $votes{$b} <=> $votes{$a} } keys %votes;
+
+    my $when = "Kanagawa.pm 2027-02-06";
+    say "on $3/$2/$1" if $when =~ /(\d+)-(\d+)-(\d+)/;
+
+    say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
+    say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
