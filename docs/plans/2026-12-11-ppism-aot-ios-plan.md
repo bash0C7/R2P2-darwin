@@ -20,6 +20,17 @@ export SIM_UDID=C6C0F4A7-EA14-4466-B2AF-6EC30150C86E                          # 
 
 - 2026-12-11: 設計と計画を書いた。spike で fib.pl が suppify（c target）を通り、C から呼んで
   `2178309\n` が返ることを確かめた。
+- 2026-12-11: M1〜M3 済み（mruby_pl#2、`test/run_all.rb` 262 runs 0 failures）。R1〜R3 済み。
+  `rake smoke:ppism_aot` が3つのパーサで `parity: OK`（host: インタプリタ 約1.35s、AOT 約0.17s、約8倍）。
+  R4（build_config）、R5（画面）、R7（README）を書いた。
+- 2026-12-11: R4〜R7 済み。`device:check` が BUILD SUCCEEDED。Simulator（iPhone 17）で
+  `rake ios:repl:observe_aot` が 3/3 ok（`parity: OK`、インタプリタ 1.19s、AOT 0.18s、6.6倍）。
+  既存の `ios:repl:observe` 3/3 ok、`ios:repl:observe_perl` は3つのパーサとも 3/3 ok。
+  observe_aot の `GOLDEN mismatch` は、時刻と時間の行が実行ごとに違うためで、異常ではない。
+  残りは R8（実機）と Mac Catalyst での確認、mruby_pl#2 のマージ後に `PPISM_DIR` を外すこと。
+- 続きを別の Mac で始めるとき: 両方の worktree を作り直し、R2P2 側で `rake setup`、
+  `build/aot` は `rake aot:setup` で作る。`PPISM_DIR` は mruby_pl の `feat/aot-ios-support`
+  （マージ後は main）を指す。
 
 ## mruby_pl のタスク（feat/aot-ios-support）
 
