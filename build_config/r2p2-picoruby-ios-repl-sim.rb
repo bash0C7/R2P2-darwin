@@ -83,6 +83,9 @@ MRuby::CrossBuild.new("ios-repl-sim") do |conf|
   conf.gem gemdir: ppism
   # Ruby -> Perl in the REPL: Prism.parse over the compiler's own prism
   # (picoruby-prism-ast) and Ppism::RubyToPerl, both next to picoruby-ppism.
+  # RubyToPerl builds its values with Struct, which no picoruby gembox
+  # carries; named by path like mruby-catch.
+  conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-struct"
   conf.gem gemdir: File.expand_path("../picoruby-prism-ast", ppism)
   conf.gem gemdir: File.expand_path("../picoruby-ppism-r2p", ppism)
 

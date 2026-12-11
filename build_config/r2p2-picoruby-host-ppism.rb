@@ -34,6 +34,9 @@ MRuby::Build.new("host") do |conf|
   # dependency resolves to the vendored mruby's gem, not the mgem list.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
   conf.gem gemdir: PPISM_GEMDIR
+  # Ppism::RubyToPerl builds its values with Struct, which no picoruby gembox
+  # carries; named by path like mruby-catch.
+  conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-struct"
   conf.gem gemdir: File.expand_path("../picoruby-prism-ast", PPISM_GEMDIR)
   conf.gem gemdir: File.expand_path("../picoruby-ppism-r2p", PPISM_GEMDIR)
 

@@ -956,7 +956,7 @@ def regress_step(name, cmd, env: {}, lock: nil, deps: [], after: [])
 end
 
 def rake_step(task, name: task, env: {}, deps: [], after: [])
-  lock = if task.end_with?(":lib") || %w[smoke macos:build macos:test].include?(task)
+  lock = if task.end_with?(":lib") || %w[smoke smoke:ppism smoke:r2p macos:build macos:test].include?(task)
            :mruby
          elsif task.end_with?(":build", ":check")
            :xcode
@@ -990,7 +990,8 @@ def unit_steps
     regress_step("swift test #{pkg.sub("#{ROOT}/", "")}", ["swift", "test", "--parallel", "--package-path", pkg])
   end
   ruby_tests + swift +
-    [rake_step("smoke"), rake_step("macos:test", env: { "MRUBY_CONFIG" => DEFAULT_HOST_CONFIG }), ble_build] +
+    [rake_step("smoke"), rake_step("smoke:ppism"), rake_step("smoke:r2p"),
+     rake_step("macos:test", env: { "MRUBY_CONFIG" => DEFAULT_HOST_CONFIG }), ble_build] +
     ble_tests
 end
 
@@ -1012,7 +1013,7 @@ def regress(steps)
 end
 
 namespace :regress do
-  desc "Host-only checks, in parallel: every test_*.rb, the Swift package tests, the bridge smoke test, macos:test, and the BLE decoder contract tests (no Xcode, no Simulator)"
+  desc "Host-only checks, in parallel: every test_*.rb, the Swift package tests, the bridge smoke test, the Perl and Ruby -> Perl smoke tests, macos:test, and the BLE decoder contract tests (no Xcode, no Simulator)"
   task :unit do
     regress(unit_steps)
   end
