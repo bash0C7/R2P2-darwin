@@ -3,7 +3,7 @@
 # comparison through repl_eval without a Simulator. Its own config, so that
 # smoke:ppism does not need spinel or spinel-mrbgem.
 PPISM_GEMDIR = ENV["PPISM_DIR"] ||
-  File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+  File.expand_path("../../mruby_pl/mruby-ppism", __dir__)
 
 MRuby::Build.new("host") do |conf|
   conf.toolchain :clang

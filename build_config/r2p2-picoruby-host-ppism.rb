@@ -1,10 +1,10 @@
-# Host twin of r2p2-picoruby-ios-repl-sim.rb's gem set plus picoruby-ppism,
+# Host twin of r2p2-picoruby-ios-repl-sim.rb's gem set plus mruby-ppism,
 # so `rake smoke:ppism` can run Perl through repl_eval (the same bridge the
 # iOS REPL app links) without a Simulator. The bench gems are left out: they
 # need Metal / AOT output that has nothing to do with ppism. `rake smoke:picorake`
 # runs the REPL's Rakefile pane on it too, and `rake smoke:r2p` Ruby -> Perl.
 PPISM_GEMDIR = ENV["PPISM_DIR"] ||
-  File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+  File.expand_path("../../mruby_pl/mruby-ppism", __dir__)
 
 MRuby::Build.new("host") do |conf|
   conf.toolchain :clang
@@ -37,8 +37,8 @@ MRuby::Build.new("host") do |conf|
   # Ppism::RubyToPerl builds its values with Struct, which no picoruby gembox
   # carries; named by path like mruby-catch.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-struct"
-  conf.gem gemdir: File.expand_path("../picoruby-prism-ast", PPISM_GEMDIR)
-  conf.gem gemdir: File.expand_path("../picoruby-ppism-r2p", PPISM_GEMDIR)
+  conf.gem gemdir: File.expand_path("../mruby-prism-ast", PPISM_GEMDIR)
+  conf.gem gemdir: File.expand_path("../mruby-ppism-r2p", PPISM_GEMDIR)
 
   # picorake for the REPL's Rakefile pane: picorake-cli (with its core gem),
   # pinned to a picorake commit, and the example gem that runs it.

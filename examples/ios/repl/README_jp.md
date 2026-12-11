@@ -233,7 +233,7 @@ Cコンパイラでspinelをもう一度走らせます。そのためlibmruby�
 ## Perl AOT
 
 Perlのプログラムを、ビルドの前にppismでRubyにし、spinelでネイティブにしてアプリに焼き込みます。
-画面のPerl AOTは、焼き込んだPerlを、インタプリタ（picoruby-ppismがRubyにして同じVMで実行）と
+画面のPerl AOTは、焼き込んだPerlを、インタプリタ（mruby-ppismがRubyにして同じVMで実行）と
 AOTの両方で走らせ、出力と時間を並べます。2つの出力が一致すると`parity: OK`を出します。
 
 ```
@@ -264,7 +264,7 @@ speedup: 7.8x
 
 ## Ruby → Perl
 
-アプリには、mruby_plの`picoruby-prism-ast`と`picoruby-ppism-r2p`も入っています。
+アプリには、mruby_plの`mruby-prism-ast`と`mruby-ppism-r2p`も入っています。
 Ruby→Perlの画面は、エディタのRubyをこの端末の上でPerlに変換し、そのPerlと、Rubyを実行した出力を並べます
 （ホストのCRubyと同じ変換で、同じPerlが出ます）。
 出力の最後の行は往復の結果です。変換したPerlをppismでRubyに戻して実行し、元のRubyと同じ出力なら
@@ -273,10 +273,11 @@ Rubyの画面からも呼べます。
 
 ```ruby
 puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
-Prism.parse("1 + 2").value.statements.body[0].name   # => :+（prismの木）
+PrismAST.parse("1 + 2").value.statements.body[0].name   # => :+（prismの木）
 ```
 
-- `Prism.parse`は、PicoRubyのコンパイラが使っているprismの木を、CRubyのprism gemと同じクラスで返します。
+- `PrismAST.parse`は、PicoRubyのコンパイラが使っているprismの木を、CRubyのprism gemと同じクラスで返します。
+  一番上の名前は`Prism`ではなく`PrismAST`です（`Prism`はPicoRubyのpicoruby-prismが使う名前のため）。
 - Simulatorを使わずに確かめるには`rake smoke:r2p`。mruby_plの`test/r2p/fixtures/*.rb`を
   `Ppism::RubyToPerl.demo`でrepl_evalに通し、PerlとRubyの出力がCRubyと同じになるかを比べます。
   Simulatorでは`rake ios:repl:observe_r2p`。estalloc（iOSと同じ）で、木が使うメモリも表示します

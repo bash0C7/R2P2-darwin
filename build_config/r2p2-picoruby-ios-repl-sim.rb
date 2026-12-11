@@ -75,19 +75,19 @@ MRuby::CrossBuild.new("ios-repl-sim") do |conf|
   conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
   conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
 
-  # Perl in the REPL: picoruby-ppism from the sibling mruby_pl checkout
+  # Perl in the REPL: mruby-ppism from the sibling mruby_pl checkout
   # (PPISM_DIR overrides). Its Racc runtime needs mruby-catch, named by path
   # so it resolves to the vendored mruby's gem.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
-  ppism = ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+  ppism = ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/mruby-ppism", __dir__)
   conf.gem gemdir: ppism
-  # Ruby -> Perl in the REPL: Prism.parse over the compiler's own prism
-  # (picoruby-prism-ast) and Ppism::RubyToPerl, both next to picoruby-ppism.
+  # Ruby -> Perl in the REPL: PrismAST.parse over the compiler's own prism
+  # (mruby-prism-ast) and Ppism::RubyToPerl, both next to mruby-ppism.
   # RubyToPerl builds its values with Struct, which no picoruby gembox
   # carries; named by path like mruby-catch.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-struct"
-  conf.gem gemdir: File.expand_path("../picoruby-prism-ast", ppism)
-  conf.gem gemdir: File.expand_path("../picoruby-ppism-r2p", ppism)
+  conf.gem gemdir: File.expand_path("../mruby-prism-ast", ppism)
+  conf.gem gemdir: File.expand_path("../mruby-ppism-r2p", ppism)
 
   # The REPL's Rakefile pane: picorake-cli (with its core gem), pinned to a
   # picorake commit, and the example gem that runs it. Not picorake-spawn or

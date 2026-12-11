@@ -69,18 +69,18 @@ def mruby_inputs_digest(env)
                             *external_gem_digests(env["MRUBY_CONFIG"])].join("\n"))
 end
 
-# A build_config that pulls in picoruby-ppism compiles it from the sibling
+# A build_config that pulls in mruby-ppism compiles it from the sibling
 # mruby_pl checkout (rakelib/ppism.rake's PPISM_DIR), outside this repo, so
 # its files are inputs the repo-file digest above cannot see.
 def external_gem_digests(cfg)
-  return [] unless File.file?(cfg) && File.read(cfg).include?("picoruby-ppism")
+  return [] unless File.file?(cfg) && File.read(cfg).include?("mruby-ppism")
   (ppism_source_files + r2p_gem_files).map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
 end
 
-# picoruby-prism-ast and picoruby-ppism-r2p sit next to picoruby-ppism; the
+# mruby-prism-ast and mruby-ppism-r2p sit next to mruby-ppism; the
 # Ruby that r2p compiles is lib/ppism/ruby_to_perl*, already in ppism_source_files.
 def r2p_gem_files
-  %w[picoruby-prism-ast picoruby-ppism-r2p]
+  %w[mruby-prism-ast mruby-ppism-r2p]
     .flat_map { |g| Dir.glob(File.join(File.dirname(PPISM_DIR), g, "**", "*")) }
     .select { |f| File.file?(f) }.sort
 end

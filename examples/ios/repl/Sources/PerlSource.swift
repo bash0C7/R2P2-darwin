@@ -1,6 +1,6 @@
 import Foundation
 
-// Builds the Ruby program that runs a Perl program through picoruby-ppism
+// Builds the Ruby program that runs a Perl program through mruby-ppism
 // (Ppism.demo with the chosen parser). Mirrors PpismSource.wrap in
 // rakelib/ppism_source.rb, which rakelib/test_ppism_source.rb checks it
 // against.

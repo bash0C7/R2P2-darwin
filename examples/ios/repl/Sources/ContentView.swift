@@ -64,7 +64,7 @@ struct ContentView: View {
       puts "#{n}\\t#{ti.round(4)}\\t#{ta.round(4)}\\t#{tg.round(4)}\\t#{aot_x.round(1)}x\\t#{gpu_x.round(1)}x"
     end
     """
-    // Perl runs through picoruby-ppism: it becomes Ruby source, which the same
+    // Perl runs through mruby-ppism: it becomes Ruby source, which the same
     // prism + mruby compiler turns into bytecode. The app shows what the
     // program printed, then that Ruby. Any of the three parsers gives the
     // same tree, so switching them must not change the output.
@@ -88,8 +88,8 @@ struct ContentView: View {
     say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
     say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
-    // Ruby -> Perl runs through picoruby-ppism-r2p: Ppism::RubyToPerl turns
-    // the Ruby into Perl on the device (prism's tree, from picoruby-prism-ast),
+    // Ruby -> Perl runs through mruby-ppism-r2p: Ppism::RubyToPerl turns
+    // the Ruby into Perl on the device (prism's tree, from mruby-prism-ast),
     // and the app shows that Perl beside what the Ruby itself prints.
     @State private var r2pSource: String = #"""
     # Ruby -> Perl, converted on this device
