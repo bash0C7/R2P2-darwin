@@ -124,7 +124,7 @@ APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 
 ## 画面
 
-- 上の真ん中でRuby / Perlを切り替えます。Perlのときは右上のメニューで
+- 上の真ん中でRuby / Perl / Perl AOTを切り替えます。PerlとPerl AOTのときは右上のメニューで
   パーサ（descent / racc / lrama）を選びます。切り替えると実行し直します。
 - Runは⌘Rでも押せます（iPadのハードウェアキーボードとMac）。
 - 結果は「Output」（プログラムが出したもの）と「Ruby」（PerlがなったRuby）に分けて
@@ -168,6 +168,38 @@ SPINEL=/path/to/spinel/spinel SPINEL_LIB=/path/to/spinel/lib \
 `rake ios:repl:lib`はビルド設定の`conf.gem` 1行でこのgemをリンクするので、ビルド前に
 再生成しておいてください。適用と組み込みの完全な手順は、自分のメソッドに適用する
 やり方も含めて`aot-embed` skill（`.claude/skills/aot-embed/`）にあります。
+
+## Perl AOT
+
+Perlのプログラムを、ビルドの前にppismでRubyにし、spinelでネイティブにしてアプリに焼き込みます。
+画面のPerl AOTは、焼き込んだPerlを、インタプリタ（picoruby-ppismがRubyにして同じVMで実行）と
+AOTの両方で走らせ、出力と時間を並べます。2つの出力が一致すると`parity: OK`を出します。
+
+```
+== ppism (interpreter, lrama) ==
+2178309
+time: 1.351s
+== ppism + spinel (AOT, native) ==
+2178309
+time: 0.173s
+parity: OK
+speedup: 7.8x
+```
+
+（数字はMacのhostで`rake smoke:ppism_aot`を回したもの）
+
+- 正本は`aot-kernel/fib.pl`だけです。mruby_plの`tools/aot.rb kernel`が
+  `build/aot/ppism/repl/fib_pl.{rb,rbs}`を書き、suppifyが`picoruby-fib_pl/`
+  （gitignoreした生成物）にします。`rake ios:repl:lib`（`device:lib`、`mac:lib`も）がこれを先に作ります。
+- gemが公開するのは2つだけです。`fib_pl`はPerlのプログラム全体を走らせて出力をStringで返し、
+  `fib_pl_source`は元のPerlを返します。インタプリタには`fib_pl_source`を渡すので、2つは必ず同じPerlを走らせます。
+- エディタに出るのは焼き込んだPerlで、書き換えられません（書き換えてもAOTの側は変わらないため）。
+- AOTになるのはビルドの時に焼き込んだPerlだけで、spinelが通るものに限ります。
+- REPLが送るRubyは`Sources/AotSource.swift`が作ります（`rakelib/aot_source.rb`と同じもの。
+  テストは`ruby rakelib/test_aot_source.rb`）。
+- Simulatorを使わずに確かめるには`rake smoke:ppism_aot`、Simulatorでは`rake ios:repl:observe_aot`
+  （`--aot`で起動して`parity: OK`を待つ）。起動引数`--aot`でPerl AOTから始まります。
+- mruby_plの`Ppism.capture`と`tools/aot.rb kernel`を使うので、`PPISM_DIR`はそれを含むmruby_plを指します。
 
 ## 使えるRubyの範囲
 

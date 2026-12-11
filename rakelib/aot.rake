@@ -11,6 +11,7 @@
 require "yaml"
 require "fileutils"
 require "open3"
+require_relative "aot_perl"
 
 AOT_PINS_FILE = File.join(ROOT, ".github", "aot-pins.yml")
 AOT_SCRATCH   = File.join(BUILD_DIR, "aot")
@@ -53,14 +54,26 @@ def aot_checkout_suppify(dest, ref)
 end
 
 def aot_regen_kernel(k, spinel_dir, suppify_dir)
-  gem_dir = File.join(File.dirname(k[:dir]), "picoruby-#{k[:kernel]}")
+  gem_dir = k[:gem_dir] || File.join(File.dirname(k[:dir]), "picoruby-#{k[:kernel]}")
   FileUtils.rm_rf(gem_dir)
   env = {
     "SPINEL"     => File.join(spinel_dir, "bin", "spinel"),
     "SPINEL_LIB" => File.join(spinel_dir, "lib"),
   }
   sh env, "ruby", "-I", File.join(suppify_dir, "lib"), File.join(suppify_dir, "suppify.rb"),
-     "#{k[:kernel]}.rb", "-o", k[:kernel], "-t", "picoruby", "-d", "..", chdir: k[:dir]
+     "#{k[:kernel]}.rb", "-o", k[:kernel], "-t", "picoruby", "-d", File.dirname(gem_dir), chdir: k[:dir]
+end
+
+# A Perl program goes through ppism first: its Ruby and RBS land in k[:dir],
+# where suppify then reads them like an aot-kernel/*.rb.
+def aot_regen_perl_kernel(k, spinel_dir, suppify_dir)
+  FileUtils.mkdir_p(k[:dir])
+  sh RbConfig.ruby, AotPerl.tool(PPISM_DIR), "kernel", k[:pl], k[:dir]
+  aot_regen_kernel(k, spinel_dir, suppify_dir)
+end
+
+def aot_lib_tasks(example)
+  %W[ios:#{example}:lib ios:#{example}:device:lib ios:#{example}:mac:lib].select { |t| Rake::Task.task_defined?(t) }
 end
 
 aot_kernels.each do |k|
@@ -73,6 +86,16 @@ aot_kernels.each do |k|
   %W[ios:#{k[:example]}:lib ios:#{k[:example]}:device:lib].each do |t|
     Rake::Task[t].enhance([gem_rake])
   end
+end
+
+AotPerl.kernels(ROOT, BUILD_DIR).each do |k|
+  gem_rake = File.join(k[:gem_dir], "mrbgem.rake")
+  sources  = [k[:pl], AOT_PINS_FILE, AotPerl.tool(PPISM_DIR)] + Dir.glob(File.join(PPISM_DIR, "mrblib", "*.rb"))
+  file gem_rake => sources do
+    Rake::Task["aot:setup"].invoke
+    aot_regen_perl_kernel(k, File.join(AOT_SCRATCH, "spinel"), File.join(AOT_SCRATCH, "suppify"))
+  end
+  aot_lib_tasks(k[:example]).each { |t| Rake::Task[t].enhance([gem_rake]) }
 end
 
 namespace :aot do
@@ -95,11 +118,12 @@ namespace :aot do
     spinel_dir  = File.join(AOT_SCRATCH, "spinel")
     suppify_dir = File.join(AOT_SCRATCH, "suppify")
     aot_kernels.each { |k| aot_regen_kernel(k, spinel_dir, suppify_dir) }
+    AotPerl.kernels(ROOT, BUILD_DIR).each { |k| aot_regen_perl_kernel(k, spinel_dir, suppify_dir) }
   end
 
   desc "Regenerate every kernel, then Simulator-build every example that has one — the deterministic 'does the pin still work' check"
   task refresh: :regen do
-    aot_kernels.map { |k| k[:example] }.uniq.each do |example|
+    (aot_kernels + AotPerl.kernels(ROOT, BUILD_DIR)).map { |k| k[:example] }.uniq.each do |example|
       %w[lib gen build].each { |step| Rake::Task["ios:#{example}:#{step}"].invoke }
     end
   end
