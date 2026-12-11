@@ -89,10 +89,12 @@ def external_gem_digests(cfg)
 end
 
 # The gem dir holds only the C parser and mrbgem.rake; the Ruby it compiles
-# is the checkout's lib/ppism (spec.rbfiles), next to the gem dir.
+# is the checkout's lib/ppism.rb and lib/ppism/ (spec.rbfiles), next to it.
 def ppism_source_files
-  [PPISM_DIR, File.join(File.dirname(PPISM_DIR), "lib", "ppism")]
-    .flat_map { |d| Dir.glob(File.join(d, "**", "*")) }.select { |f| File.file?(f) }.sort
+  lib = File.join(File.dirname(PPISM_DIR), "lib")
+  [PPISM_DIR, File.join(lib, "ppism")]
+    .flat_map { |d| Dir.glob(File.join(d, "**", "*")) }
+    .push(File.join(lib, "ppism.rb")).select { |f| File.file?(f) }.sort
 end
 
 def mruby_build_record(inputs, output)
