@@ -48,12 +48,12 @@ MRuby::CrossBuild.new("ios-repl-catalyst") do |conf|
   # The host mrbc tool is built by picoruby's build_mrbc_exec hook.
   conf.gem core: "mruby-compiler"
 
-  # suppify-generated AOT mrbgem: registers a native top-level `bench_tick`
+  # spinel-mrbgem-generated AOT mrbgem: registers the native `BenchTick.tick`
   # (no require needed under PICORB_VM_MRUBY). The interpreted baseline is
   # defined in Ruby in the repl seed so the two can be benchmarked side by side.
   conf.gem File.expand_path("../examples/ios/repl/picoruby-bench_tick", __dir__)
-  # Perl AOT: suppify-generated from aot-kernel/fib.pl through ppism (rake
-  # aot:regen); registers native top-level `fib_pl` / `fib_pl_source`.
+  # Perl AOT: spinel-mrbgem-generated from aot-kernel/fib.pl through ppism (rake
+  # aot:regen); registers the native `FibPl.run` / `FibPl.source`.
   conf.gem File.expand_path("../examples/ios/repl/picoruby-fib_pl", __dir__)
 
   # Hand-written native mrbgem: runs the same bench_tick recurrence on the

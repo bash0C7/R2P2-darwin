@@ -11,8 +11,17 @@ jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 90
+    # picoruby-ppism and the Perl AOT tool come from mruby_pl, which a local
+    # checkout keeps next to this repo; CI checks it out inside the workspace.
+    env:
+      PPISM_DIR: ${{ github.workspace }}/mruby_pl/picoruby-ppism
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: bash0C7/mruby_pl
+          path: mruby_pl
 
       - uses: ruby/setup-ruby@v1
 
@@ -58,10 +67,10 @@ jobs:
         run: rake regress:unit
 
       # Every AOT kernel (examples/ios/*/aot-kernel/*.rb) is regenerated from
-      # source against the spinel/suppify commits pinned in .github/aot-pins.yml
+      # source against the spinel/spinel-mrbgem commits pinned in .github/aot-pins.yml
       # — the generated picoruby-<kernel>/ gem is a build product, not
       # committed. `rake aot:refresh` is the single source of truth for this
-      # pipeline (clone+build spinel, checkout suppify, regenerate every
+      # pipeline (fetch+build spinel, fetch spinel-mrbgem, regenerate every
       # kernel, Simulator-build every example that has one); see rakelib/aot.rake.
       - name: Load AOT pins
         id: aotpins

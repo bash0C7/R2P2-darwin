@@ -1,5 +1,5 @@
-# suppify-generated native mrbgem — a reproducible build product, not source.
-# Regenerate from aot-kernel/bench_tick.{rb,rbs} with spinel + suppify.
+# spinel-mrbgem-generated native mrbgem — a reproducible build product, not source.
+# Regenerate from aot-kernel/bench_tick.rb with spinel + spinel-mrbgem.
 picoruby-bench_tick/
-# Same for the Perl AOT program aot-kernel/fib.pl (ppism -> spinel + suppify).
+# Same for the Perl AOT program aot-kernel/fib.pl (ppism -> spinel + spinel-mrbgem).
 picoruby-fib_pl/

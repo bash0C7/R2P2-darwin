@@ -1,15 +1,15 @@
 # Builds the Ruby the REPL sends in Perl AOT mode: the Perl compiled into the
-# app (<name>_source) runs through the interpreter (Ppism.capture) and as the
-# native AOT build (<name>), and the two outputs and times are compared.
-# Mirrored by examples/ios/repl/Sources/AotSource.swift.
+# app (<Module>.source) runs through the interpreter (Ppism.capture) and as
+# the native AOT build (<Module>.run), and the two outputs and times are
+# compared. Mirrored by examples/ios/repl/Sources/AotSource.swift.
 module AotSource
   TEMPLATE = <<~'RUBY'
-    src = NAME_source
+    src = NAME.source
     t = Time.now.to_f
     interp = Ppism.capture(src, parser: :PARSER)
     ti = Time.now.to_f - t
     t = Time.now.to_f
-    aot = NAME
+    aot = NAME.run
     ta = Time.now.to_f - t
     puts "== ppism (interpreter, PARSER) =="
     print interp

@@ -61,8 +61,8 @@ The VM, the C bridge, and the build configs live at the repository root
 - `picoruby-picorake_repl/` — the example gem behind the Rake pane.
 - `project.yml` — the xcodegen project: compiles the bridge sources and links
   `-lmruby` against the staged `libmruby.a` under `Vendor/lib`.
-- `aot-kernel/bench_tick.{rb,rbs}` — the AOT kernel: one source of truth for
-  both the interpreted baseline and the native build. See
+- `aot-kernel/bench_tick.rb` — the AOT kernel: module `BenchTick` with one
+  `def self.tick`, typed by an inline `#:` RBS comment (no `.rbs` sidecar). See
   [AOT native kernel](#aot-native-kernel).
 - `picoruby-bench_tick/` — the generated mrbgem. Not in the tree; it is
   gitignored and regenerated from `aot-kernel/`.
@@ -203,10 +203,11 @@ With `-T` or `-n` in the arguments, only that one command runs.
 
 Alongside the interpreter, this example runs one Ruby method as native code
 compiled ahead of the build, so the two can be benchmarked against each other.
-`bench_tick` (`aot-kernel/bench_tick.{rb,rbs}`) is compiled by matz's
+`BenchTick.tick(seed, n)` (`aot-kernel/bench_tick.rb`) is compiled by matz's
 [spinel](https://github.com/matz/spinel) and wrapped into the
 `picoruby-bench_tick` mrbgem by
-[suppify](https://github.com/bash0C7/suppify).
+[spinel-mrbgem](https://github.com/bash0C7/spinel-mrbgem). The interpreted baseline in the
+seed is `bench_tick_rb`.
 
 The seed in `Sources/ContentView.swift` first checks that the interpreted and
 native versions agree, then sweeps the per-call batch size `n`. On a physical
@@ -219,21 +220,31 @@ sweep.
 
 `picoruby-bench_tick/` is **not in the repository**. It is gitignored and
 regenerated from the kernel source, the same way `vendor/picoruby` is fetched
-rather than vendored. Generation is deterministic for a given spinel and suppify
+rather than vendored. Generation is deterministic for a given spinel and spinel-mrbgem
 version, so the gem is a build product, not source.
 
-spinel and suppify are external tools, located the way you would locate a
-compiler:
+spinel and spinel-mrbgem are external tools, located the way you would locate a
+compiler. `rake aot:setup` fetches the pinned commits of both (a shallow fetch)
+into `build/aot`, and `rake aot:regen` passes every `def self.` of the kernel
+file's top-level modules to spinel-mrbgem as the entries. By hand:
 
 ```sh
 cd examples/ios/repl/aot-kernel
-SPINEL=/path/to/spinel/spinel SPINEL_LIB=/path/to/spinel/lib \
-  ruby /path/to/suppify/suppify.rb bench_tick.rb -o bench_tick -t picoruby -d ..
+SPINEL=/path/to/spinel/bin/spinel \
+  ruby /path/to/spinel-mrbgem/spinel-mrbgem.rb bench_tick.rb BenchTick.tick -o bench_tick -d ..
 #   -> ../picoruby-bench_tick/
 ```
 
+The generated gem holds the kernel and a copy of spinel-mrbgem, and runs spinel again
+when libmruby is built, with that build's C compiler. So the libmruby build needs
+spinel too: `rakelib/aot.rake` sets `SPINEL` to `build/aot/spinel/bin/spinel`
+unless the environment names another. Each gem carries its own sealed copy of
+spinel's runtime, so the build can link several of them (this app links
+`picoruby-bench_tick` and `picoruby-fib_pl`).
+
 `rake ios:repl:lib` links the gem in through one `conf.gem` line in the build
-config, so regenerate it before building. The full apply-and-embed procedure —
+config, so the gems are made before `ios:repl:lib`, `ios:repl:device:lib` and
+`ios:repl:mac:lib`. The full apply-and-embed procedure —
 including how to do this for a method of your own — is in the `aot-embed` skill
 (`.claude/skills/aot-embed/`).
 
@@ -259,12 +270,12 @@ speedup: 7.8x
 (numbers from `rake smoke:ppism_aot` on the Mac host)
 
 - The only source is `aot-kernel/fib.pl`. mruby_pl's `tools/aot.rb kernel`
-  writes `build/aot/ppism/repl/fib_pl.{rb,rbs}`, and suppify makes that into
-  `picoruby-fib_pl/` (a gitignored build product). `rake ios:repl:lib` (and
-  `device:lib`, `mac:lib`) makes it first.
-- The gem exports two methods: `fib_pl` runs the whole Perl program and returns
-  what it printed as a String, and `fib_pl_source` returns the Perl. The
-  interpreter is given `fib_pl_source`, so both sides always run the same Perl.
+  writes `build/aot/ppism/repl/fib_pl.rb` (module `FibPl`; no `.rbs`), and
+  spinel-mrbgem makes that into `picoruby-fib_pl/` (a gitignored build product).
+  `rake ios:repl:lib` (and `device:lib`, `mac:lib`) makes it first.
+- The gem exports two methods: `FibPl.run` runs the whole Perl program and
+  returns what it printed as a String, and `FibPl.source` returns the Perl. The
+  interpreter is given `FibPl.source`, so both sides always run the same Perl.
 - The editor shows that Perl read-only: editing it could not change the
   native build.
 - Only Perl compiled in at build time is AOT, and only what spinel accepts.

@@ -1,14 +1,15 @@
 ---
 name: aot-embed
-description: "Use when adding spinel/suppify AOT native acceleration to a hot Ruby/PicoRuby method in an R2P2-darwin Apple example (iOS/macOS/watchOS, e.g. the repl PicoRubyRunner), and want the interpreted version kept in-tree for A/B benchmarking on the Simulator or a real device."
+description: "Use when adding spinel/spinel-mrbgem AOT native acceleration to a hot Ruby/PicoRuby method in an R2P2-darwin Apple example (iOS/macOS/watchOS, e.g. the repl PicoRubyRunner), and want the interpreted version kept in-tree for A/B benchmarking on the Simulator or a real device."
 ---
 
 # aot-embed: run a Ruby kernel as native AOT inside an R2P2-darwin app
 
-Compile one hot Ruby method to native with spinel→suppify, embed it as an mrbgem in an
+Compile one hot Ruby method to native with spinel→spinel-mrbgem, embed it as an mrbgem in an
 R2P2-darwin Apple example, and keep the interpreted original in-tree as the A/B baseline.
-The kernel has one source of truth (a plain-Ruby file); the app calls the same method
-name whether it runs interpreted or native.
+The kernel has one source of truth (a plain-Ruby file holding a module of `def self.`
+methods); the interpreted baseline in the app runs the same body, and the native method
+is called as `Module.method`.
 
 ## When this pays off
 
@@ -29,53 +30,61 @@ If the method fails these, say so and stop — AOT won't help it.
 
 ## Prerequisites
 
-spinel and suppify are external tools, discovered like `cc` — never vendored into this repo.
+spinel and spinel-mrbgem are external tools, discovered like `cc` — never vendored into this repo.
 
-- spinel binary + runtime (`sp_runtime.h`, `libspinel_rt.a`): via `SPINEL` / `SPINEL_LIB`.
-- a suppify checkout: run its `suppify.rb`.
+- spinel binary: via `SPINEL` in the environment (`rake aot:setup` builds one at
+  `build/aot/spinel/bin/spinel`, and `rakelib/aot.rake` uses that unless the environment
+  names another).
+- a spinel-mrbgem checkout: run its `spinel-mrbgem.rb`.
+- the generated gem runs spinel again when libmruby is built, with that build's C
+  compiler, so the libmruby build (`rake ios:<example>:lib`) needs `SPINEL` too.
 
 ## Steps
 
-`<example>` is an iOS example dir (proven on `repl`); `<name>` names the gem and its
-C API. The Ruby method keeps its own `def` name.
+`<example>` is an iOS example dir (proven on `repl`); `<name>` names the gem and the
+kernel file; `<Module>` is the kernel's module and `<method>` its method. The Ruby method
+keeps its own `def self.<method>` name.
 
 ### 1. Extract the kernel to a standalone source
 
-`examples/ios/<example>/aot-kernel/<name>.{rb,rbs}` — the method as a public top-level
-`def`, plus an `.rbs` sidecar (spinel drops uncalled top-level methods without a signature).
-This body is also the interpreted baseline; do not fork it.
+`examples/ios/<example>/aot-kernel/<name>.rb` — a module of public `def self.` methods,
+each typed by an inline `#:` RBS comment above the `def` (there is no `.rbs` sidecar).
+The same body is the interpreted baseline; do not fork it.
 
 ```ruby
 # <name>.rb — single source of truth
-def <name>(seed, n)
-  # integer/float work, bounded loop, no allocation
-end
-```
-
-```rbs
-class Object
-  def <name>: (Integer, Integer) -> Integer
+module <Module>
+  #: (Integer, Integer) -> Integer
+  def self.<method>(seed, n)
+    # integer/float work, bounded loop, no allocation
+  end
 end
 ```
 
 ### 2. Generate the mrbgem (a reproducible build product, not committed)
 
-Run from the kernel dir; spinel/suppify are external tools discovered like `cc`:
+Run from the kernel dir; spinel/spinel-mrbgem are external tools discovered like `cc`. Give
+each method to export as a `Module.method` argument after the kernel file:
 
 ```sh
 cd examples/ios/<example>/aot-kernel
-SPINEL=/path/to/spinel/spinel SPINEL_LIB=/path/to/spinel/lib \
-  ruby /path/to/suppify/suppify.rb <name>.rb -o <name> -t picoruby -d ..
+SPINEL=/path/to/spinel/bin/spinel \
+  ruby /path/to/spinel-mrbgem/spinel-mrbgem.rb <name>.rb <Module>.<method> -o <name> -d ..
 #   -> examples/ios/<example>/picoruby-<name>/   (an mrbgem)
 ```
 
+`rake aot:regen` does this for every kernel file, passing every `def self.` of the file's
+top-level modules as the entries.
+
 Gitignore the generated `picoruby-<name>/`: it is deterministic for a given
-spinel/suppify version, so regenerate it rather than committing it — mirroring how
-`vendor/picoruby` is fetched, not vendored. Never hand-edit the generated C /
-mrbgem.rake — to change the kernel, edit `<name>.rb` and re-run suppify. The
+spinel/spinel-mrbgem version, so regenerate it rather than committing it — mirroring how
+`vendor/picoruby` is fetched, not vendored. The gem holds the kernel and a copy of
+spinel-mrbgem, and carries its own sealed copy of spinel's runtime, so one build can link
+several spinel-mrbgem gems. Never hand-edit the generated C /
+mrbgem.rake — to change the kernel, edit `<name>.rb` and re-run spinel-mrbgem. The
 generated `binding.c` is dual-VM (`#if defined(PICORB_VM_MRUBYC)`);
 R2P2-darwin builds the **full-mruby** branch, whose `mrb_picoruby_<name>_gem_init` registers
-the method on `kernel_module` at `mrb_open`. So **no `require` is needed** in the app
+the module at `mrb_open`. So **no `require` is needed** in the app
 (unlike mruby/c firmware, where the gem is activated by `require`).
 
 ### 3. Wire the gem into the build_config
@@ -89,13 +98,14 @@ conf.gem File.expand_path("../examples/ios/<example>/picoruby-<name>", __dir__)
 
 ### 4. Seed the A/B comparison
 
-In the example's seed, define the interpreted baseline under a distinct name (`<name>_rb`)
-with the same body, assert parity against the native `<name>`, then time both. Drive with a
+In the example's seed, define the interpreted baseline as a top-level method under a
+distinct name (`<name>_rb`) with the same body, assert parity against the native
+`<Module>.<method>` (the call site is the module method), then time both. Drive with a
 batch size `n` and hold the total work fixed, so the interpreter stays a flat reference line
 and the AOT speedup shows the boundary cost amortizing as `n` grows:
 
 ```ruby
-raise "mismatch" unless <name>_rb(SEED, n) == <name>(SEED, n)
+raise "mismatch" unless <name>_rb(SEED, n) == <Module>.<method>(SEED, n)
 # for each n in a small→large sweep, time k.times { ... } with k*n held constant
 ```
 
@@ -126,7 +136,7 @@ nm examples/ios/<example>/Vendor/lib/libmruby.a | grep -c "_<name>"   # expect >
 
 ### 7. Keep the baseline
 
-The interpreted `<name>.rb` and the `<name>_rb` seed stay in-tree permanently. That
+The kernel `<name>.rb` and the interpreted `<name>_rb` seed stay in-tree permanently. That
 coexistence is the deliverable, not scaffolding to delete.
 
 ## Known constraint (repl example)

@@ -13,11 +13,13 @@ class TestAotSource < Minitest::Test
       seen[:capture] = [src, parser]
       interp_out
     end
+    kernel = Module.new
+    kernel.define_singleton_method(:run) { aot_out }
+    kernel.define_singleton_method(:source) { "print 1;\n" }
     host = Object.new
     host.instance_variable_set(:@ppism, ppism)
-    host.define_singleton_method(:fib_pl) { aot_out }
-    host.define_singleton_method(:fib_pl_source) { "print 1;\n" }
-    code = AotSource.compare("fib_pl", parser).gsub("Ppism.capture", "@ppism.capture")
+    host.instance_variable_set(:@kernel, kernel)
+    code = AotSource.compare("@kernel", parser).gsub("Ppism.capture", "@ppism.capture")
     out = StringIO.new
     $stdout = out
     host.instance_eval(code)
@@ -53,10 +55,10 @@ class TestAotSourceSwift < Minitest::Test
     require "tmpdir"
     Dir.mktmpdir do |dir|
       main = File.join(dir, "main.swift")
-      File.write(main, %(print(AotSource.compare(name: "fib_pl", parser: "descent"), terminator: "")\n))
+      File.write(main, %(print(AotSource.compare(name: "FibPl", parser: "descent"), terminator: "")\n))
       exe = File.join(dir, "cmp")
       assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
-      assert_equal AotSource.compare("fib_pl", :descent), IO.popen([exe], &:read)
+      assert_equal AotSource.compare("FibPl", :descent), IO.popen([exe], &:read)
     end
   end
 end

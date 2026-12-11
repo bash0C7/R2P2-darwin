@@ -177,7 +177,7 @@ namespace :smoke do
     expected = `perl #{pl.shellescape}`
     failures = []
     %i[descent racc lrama].each do |parser|
-      File.write(rb, AotSource.compare("fib_pl", parser))
+      File.write(rb, AotSource.compare("FibPl", parser))
       got = `#{cli.shellescape} #{rb.shellescape}`
       puts got
       aot = got[/== ppism \+ spinel \(AOT, native\) ==\n(.*?)time: /m, 1]
