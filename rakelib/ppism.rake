@@ -87,3 +87,29 @@ namespace :smoke do
     end
   end
 end
+
+namespace :smoke do
+  desc "Run the REPL's Perl AOT comparison (interpreter vs ppism+spinel) through repl_eval on a host build, against perl's output"
+  task ppism_aot: [:setup, File.join(ROOT, "examples", "ios", "repl", "picoruby-fib_pl", "mrbgem.rake")] do
+    cfg = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism-aot.rb")
+    host_mruby_build(host_env(cfg), cfg)
+    cli = "/tmp/picoruby_repl_eval_ppism_aot"
+    link_bridge(cfg, "repl_eval_cli.c", cli)
+
+    require_relative "aot_source"
+    rb = "/tmp/picoruby_ppism_aot_case.rb"
+    pl = File.join(ROOT, "examples", "ios", "repl", "aot-kernel", "fib.pl")
+    expected = `perl #{pl.shellescape}`
+    failures = []
+    %i[descent racc lrama].each do |parser|
+      File.write(rb, AotSource.compare("fib_pl", parser))
+      got = `#{cli.shellescape} #{rb.shellescape}`
+      puts got
+      aot = got[/== ppism \+ spinel \(AOT, native\) ==\n(.*?)time: /m, 1]
+      failures << "#{parser}: AOT output #{aot.inspect} != perl #{expected.inspect}" unless aot == expected
+      failures << "#{parser}: no parity: OK" unless got.include?("parity: OK\n")
+    end
+    abort "smoke:ppism_aot: #{failures.join("; ")}" unless failures.empty?
+    puts "smoke:ppism_aot: ALL OK"
+  end
+end
