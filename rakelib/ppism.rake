@@ -55,6 +55,14 @@ namespace :ios do
                 launch_args: ["--perl", "--parser=#{parser}"])
       end
     end
+
+    desc "Observe the REPL app launched in Perl AOT mode (--aot): interpreter vs ppism+spinel must agree (env: OBSERVE_N, SIM_UDID)"
+    task :observe_aot do
+      app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
+                      "PicoRubyRunner", "ios:repl:build")
+      observe("repl-aot", app, "com.bash0c7.picoruby.PicoRubyRunner",
+              golden: "parity: OK", launch_args: ["--aot"])
+    end
   end
 end
 

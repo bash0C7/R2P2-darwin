@@ -88,6 +88,9 @@ struct ContentView: View {
     say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
     say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
+    // Perl AOT: the Perl compiled into the app (aot-kernel/fib.pl), shown as
+    // read from the AOT gem; editing it could not change the native build.
+    @State private var aotSource: String = ""
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
     @State private var result = DemoOutput(output: "", ruby: nil, parser: nil, isError: false)
@@ -98,13 +101,15 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var editorFocused: Bool
 
-    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl" }
+    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl", aot = "Perl AOT" }
     enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
 
-    // `--perl` starts in Perl and `--parser=<name>` picks the parser, so a
-    // launch from `simctl` can show the Perl path without a tap.
+    // `--perl` / `--aot` start in Perl / Perl AOT and `--parser=<name>` picks
+    // the parser, so a launch from `simctl` can show those paths without a tap.
     private static var launchLanguage: Language {
-        CommandLine.arguments.contains("--perl") ? .perl : .ruby
+        let args = CommandLine.arguments
+        if args.contains("--aot") { return .aot }
+        return args.contains("--perl") ? .perl : .ruby
     }
     private static var launchParser: String {
         let given = CommandLine.arguments
@@ -114,7 +119,18 @@ struct ContentView: View {
     }
 
     private var editorText: Binding<String> {
-        language == .perl ? $perlSource : $source
+        switch language {
+        case .ruby: $source
+        case .perl: $perlSource
+        case .aot: Binding(get: { aotSource }, set: { _ in })
+        }
+    }
+    private var title: String {
+        switch language {
+        case .ruby: "PicoRuby Runner"
+        case .perl: "Perl on PicoRuby"
+        case .aot: "Perl AOT on PicoRuby"
+        }
     }
     private var wide: Bool { sizeClass == .regular }
     private var code: Font { .system(size: fontSize, design: .monospaced) }
@@ -139,7 +155,7 @@ struct ContentView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, wide ? 16 : 0)
-            .navigationTitle(language == .perl ? "Perl on PicoRuby" : "PicoRuby Runner")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
@@ -156,7 +172,7 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        if language == .perl {
+        if language != .ruby {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Parser", selection: $parser) {
@@ -290,10 +306,18 @@ struct ContentView: View {
         running = true
         shown = .output
         // Run picoruby on a background thread to avoid blocking SwiftUI layout.
-        let program = language == .perl
-            ? PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
-            : PerlSource.straightenQuotes(source)
+        let program = switch language {
+        case .ruby: PerlSource.straightenQuotes(source)
+        case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
+        case .aot: AotSource.compare(name: AotSource.name, parser: parser)
+        }
+        let fetchAotSource = language == .aot && aotSource.isEmpty
         DispatchQueue.global(qos: .userInitiated).async {
+            if fetchAotSource, let cstr = repl_eval(AotSource.source(name: AotSource.name)) {
+                let perl = String(cString: cstr)
+                free(cstr)
+                DispatchQueue.main.async { self.aotSource = perl }
+            }
             let clock = ContinuousClock()
             let start = clock.now
             let cstr = repl_eval(program)
