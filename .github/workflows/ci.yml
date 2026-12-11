@@ -19,8 +19,8 @@ jobs:
       - name: Install xcodegen
         run: brew install xcodegen
 
-      # The REPL's Perl gems (picoruby-ppism, picoruby-prism-ast,
-      # picoruby-ppism-r2p) and the Perl AOT kernel's tools/aot.rb come from
+      # The REPL's Perl gems (mruby-ppism, mruby-prism-ast,
+      # mruby-ppism-r2p) and the Perl AOT kernel's tools/aot.rb come from
       # mruby_pl, which PPISM_DIR finds beside this checkout by default.
       # actions/checkout cannot place a repository outside the workspace.
       - name: Clone mruby_pl beside the checkout

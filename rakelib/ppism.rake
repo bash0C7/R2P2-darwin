@@ -16,7 +16,7 @@ def repl_eval_runner(cfg, cli, case_file)
 end
 
 namespace :smoke do
-  desc "Run mruby_pl's Perl fixtures through repl_eval on a host build with picoruby-ppism, against perl's output"
+  desc "Run mruby_pl's Perl fixtures through repl_eval on a host build with mruby-ppism, against perl's output"
   task ppism: :setup do
     run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_ppism_case.rb")
 
@@ -63,7 +63,7 @@ ensure
 end
 
 namespace :smoke do
-  desc "Run mruby_pl's Ruby demos through Ppism::RubyToPerl.demo and repl_eval (picoruby-ppism-r2p) on the host twin of the iOS REPL build: the Perl and the output must be CRuby's (env: PPISM_DIR)"
+  desc "Run mruby_pl's Ruby demos through Ppism::RubyToPerl.demo and repl_eval (mruby-ppism-r2p) on the host twin of the iOS REPL build: the Perl and the output must be CRuby's (env: PPISM_DIR)"
   task r2p: :setup do
     run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_r2p_case.rb")
     # CRuby's demo is the answer key: its Perl (mruby_pl's own tests check it
@@ -89,7 +89,7 @@ namespace :smoke do
     probe = PpismSource.heredoc(File.read(largest), "R2P_RUBY") { |t| "src = <<'#{t}'" } + <<~'RUBY'
       GC.start
       before = PicoRubyVM.memory_statistics[:used]
-      tree = Prism.parse(src)
+      tree = PrismAST.parse(src)
       GC.start
       held = PicoRubyVM.memory_statistics[:used] - before
       perl = Ppism::RubyToPerl.convert(src)

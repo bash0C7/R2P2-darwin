@@ -23,7 +23,7 @@ class TestAotPerl < Minitest::Test
   end
 
   def test_generating_needs_ppism_and_its_aot_tool
-    ppism = "/x/mruby_pl/picoruby-ppism"
+    ppism = "/x/mruby_pl/mruby-ppism"
     assert_equal "/x/mruby_pl/tools/aot.rb", AotPerl.tool(ppism)
   end
 end

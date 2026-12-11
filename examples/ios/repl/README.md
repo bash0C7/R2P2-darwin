@@ -252,7 +252,7 @@ including how to do this for a method of your own — is in the `aot-embed` skil
 
 A Perl program is turned into Ruby by ppism and into native code by spinel
 before the build, and compiled into the app. Perl AOT on the screen runs that
-Perl both through the interpreter (picoruby-ppism turns it into Ruby on the
+Perl both through the interpreter (mruby-ppism turns it into Ruby on the
 same VM) and as the AOT build, and shows the two outputs and times. When the
 outputs agree it prints `parity: OK`.
 
@@ -289,7 +289,7 @@ speedup: 7.8x
 
 ## Ruby → Perl
 
-The app also links mruby_pl's `picoruby-prism-ast` and `picoruby-ppism-r2p`.
+The app also links mruby_pl's `mruby-prism-ast` and `mruby-ppism-r2p`.
 The Ruby→Perl screen turns the editor's Ruby into Perl on the device and shows
 that Perl beside what the Ruby itself prints — the same conversion as on the
 host's CRuby, giving the same Perl. The output's last line is the round trip:
@@ -300,11 +300,12 @@ The Ruby screen can call it too.
 
 ```ruby
 puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
-Prism.parse("1 + 2").value.statements.body[0].name   # => :+ (prism's tree)
+PrismAST.parse("1 + 2").value.statements.body[0].name   # => :+ (prism's tree)
 ```
 
-- `Prism.parse` returns the tree of the prism that PicoRuby's compiler uses,
-  in the same classes as CRuby's prism gem.
+- `PrismAST.parse` returns the tree of the prism that PicoRuby's compiler uses,
+  in the same classes as CRuby's prism gem, under `PrismAST` instead of `Prism`
+  (PicoRuby's own picoruby-prism keeps that name).
 - Check it without a Simulator with `rake smoke:r2p`: it runs mruby_pl's
   `test/r2p/fixtures/*.rb` through `Ppism::RubyToPerl.demo` and repl_eval, and
   compares the Perl and the output with CRuby's. On the Simulator,

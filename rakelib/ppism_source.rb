@@ -1,12 +1,12 @@
 # Builds the Ruby program the REPL sends to run a Perl program through
-# picoruby-ppism. The Perl goes in a quoted heredoc, so nothing in it is
+# mruby-ppism. The Perl goes in a quoted heredoc, so nothing in it is
 # interpolated or unescaped; only the terminator line must not occur in it.
 module PpismSource
   def self.wrap(perl, parser)
     heredoc(perl, "PPISM_PERL") { |term| "Ppism.demo(<<'#{term}', :#{parser})" }
   end
 
-  # Ruby -> Perl (picoruby-ppism-r2p): prints the Perl, then runs the Ruby.
+  # Ruby -> Perl (mruby-ppism-r2p): prints the Perl, then runs the Ruby.
   def self.wrap_r2p(ruby)
     heredoc(ruby, "R2P_RUBY") { |term| "Ppism::RubyToPerl.demo(<<'#{term}')" }
   end
