@@ -56,7 +56,8 @@ The VM, the C bridge, and the build configs live at the repository root
 - `Sources/PicoRubyRunner-Bridging-Header.h` — exposes the C bridge to Swift.
 - `Sources/RakeSource.swift` — builds the Ruby that runs a Rakefile through
   `PicorakeRepl` (see [Rakefile (picorake)](#rakefile-picorake)).
-- `Resources/seed_rakefile.rb` — the Rakefile the Rake pane starts with.
+- `Resources/app_rakefile.rb` — the in-app Rakefile the Rake pane starts with (not
+  the repository's `Rakefile`; see below).
 - `picoruby-picorake_repl/` — the example gem behind the Rake pane.
 - `project.yml` — the xcodegen project: compiles the bridge sources and links
   `-lmruby` against the staged `libmruby.a` under `Vendor/lib`.
@@ -146,6 +147,18 @@ Things that bite:
 - Ruby is not wrapped; it scrolls sideways.
 
 ## Rakefile (picorake)
+
+There are two kinds of Rakefile here, kept apart.
+
+| | Development and build | In the app |
+|---|---|---|
+| File | the repository's `Rakefile` and `rakelib/*.rake` | `examples/ios/repl/Resources/app_rakefile.rb` |
+| Does | cross-builds libmruby, builds with Xcode, observe, smoke | the sample the Rake pane runs |
+| Read by | CRuby's `rake` on the Mac | picorake inside the iPhone (`picoruby-picorake_repl`) |
+
+The in-app one is not named `Rakefile`, so `rake` typed in its directory cannot
+pick it up as the development one. The only development task that reads it is
+`smoke:picorake`, which checks the very same text on the host.
 
 The Rake pane runs a Rakefile with [picorake](https://github.com/bash0C7/picorake),
 a task runner for PicoRuby that reads Rakefiles. Above the editor is the rest of

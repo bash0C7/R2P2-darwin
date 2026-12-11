@@ -1,7 +1,7 @@
 require "tmpdir"
 require_relative "picorake_source"
 
-PICORAKE_SEED = File.join(ROOT, "examples", "ios", "repl", "Resources", "seed_rakefile.rb")
+PICORAKE_SEED = File.join(ROOT, "examples", "ios", "repl", "Resources", "app_rakefile.rb")
 
 # The lines of `text` that `want` names, in order: each must come after the
 # one before it. Returns the first that is missing (or out of order), or nil.
@@ -85,7 +85,7 @@ end
 
 namespace :ios do
   namespace :repl do
-    desc "Observe the REPL app launched in Rake mode (--rake): the seed Rakefile's last task greets (env: OBSERVE_N, SIM_UDID)"
+    desc "Observe the REPL app launched in Rake mode (--rake): the in-app Rakefile's last task greets (env: OBSERVE_N, SIM_UDID)"
     task :observe_rake do
       app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
                       "PicoRubyRunner", "ios:repl:build")

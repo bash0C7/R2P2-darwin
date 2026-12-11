@@ -121,7 +121,7 @@ struct ContentView: View {
         return args.contains("--perl") ? .perl : .ruby
     }
     private static var seedRakefile: String {
-        Bundle.main.url(forResource: "seed_rakefile", withExtension: "rb")
+        Bundle.main.url(forResource: "app_rakefile", withExtension: "rb")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     }
     private static var launchParser: String {

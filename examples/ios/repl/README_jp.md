@@ -55,7 +55,7 @@ VM・Cブリッジ・ビルド設定はリポジトリのルート（`../../../b
 - `Sources/PicoRubyRunner-Bridging-Header.h` — CブリッジをSwiftへ公開する。
 - `Sources/RakeSource.swift` — Rakefileを`PicorakeRepl`で走らせるRubyを組む
   （[Rakefile（picorake）](#rakefilepicorake)を参照）。
-- `Resources/seed_rakefile.rb` — Rakeの画面の最初のRakefile。
+- `Resources/app_rakefile.rb` — Rakeの画面の最初のRakefile（アプリ内用。リポジトリの`Rakefile`とは別物。下を参照）。
 - `picoruby-picorake_repl/` — Rakeの画面の裏にあるexample専用gem。
 - `project.yml` — xcodegenのプロジェクト定義。ブリッジのソースをコンパイルし、
   `Vendor/lib`に配置された`libmruby.a`へ`-lmruby`でリンクする。
@@ -139,6 +139,17 @@ APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 - Rubyは折り返さず、横にスクロールします。
 
 ## Rakefile（picorake）
+
+Rakefileは2種類あり、混ぜません。
+
+| | 開発・ビルド用 | アプリ内用 |
+|---|---|---|
+| ファイル | リポジトリ直下の`Rakefile`と`rakelib/*.rake` | `examples/ios/repl/Resources/app_rakefile.rb` |
+| 何をするか | libmrubyのcross-build、Xcodeのbuild、observe、smoke | Rakeの画面で走らせる見本 |
+| 誰が読むか | MacのCRubyの`rake` | iPhoneの中のpicorake（`picoruby-picorake_repl`） |
+
+アプリ内用は`Rakefile`という名前にしません（そのdirで`rake`を打ったときに開発用と取り違えるため）。
+開発用からアプリ内用を読むのは、ホストで同じ文面を確かめる`smoke:picorake`だけです。
 
 Rakeの画面は、Rakefileを[picorake](https://github.com/bash0C7/picorake)（PicoRubyで
 Rakefileを読むタスクランナー）で走らせます。エディタの上の欄は`picorake`のコマンド行の
