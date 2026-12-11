@@ -9,15 +9,17 @@ R2P2-darwin の rake は `LANG=en_US.UTF-8 RBENV_VERSION=4.0.9 rake ...`、
 ## 現在地
 
 - ブランチ: `feat/picorake-ios`（base `fix/prism-vendor-include`）
-- 終わったタスク: T0〜T5（T5 は `rake ios:repl:build` が通った）。T7 の README（英・日）も書いた
-- 次: T6 の observe（`observe_rake` / `observe` / `observe_perl`）。`observe_rake` のタスクは足したが、
-  1回目はディスク満杯（ENOSPC）で `build/observe` を作れずに落ちたので、まだ確かめていない
-- 待ち: ディスクの空きが少ないので、iOS の Xcode / Simulator のビルドは aot-ios の作業線が iOS のビルドを
-  終えるまで止めている（2026-12-11 時点）
+- 終わったタスク: T0〜T7。iPhone 17e の Simulator で observe_rake / observe / observe_perl（descent / racc / lrama）が
+  それぞれ3回とも OK（2026-12-11）。observe_rake の2回目以降は golden と食い違うが、出来ている `hello.txt` を
+  飛ばすためで、ファイルが起動をまたいで残ることの確かめになっている
+- 残り（未確認）: 実機の iPhone、Mac Catalyst アプリの build と起動、Simulator での `sh` の失敗表示
+  （`sh` の経路は `smoke:picorake` がホストの同じ `repl_eval` で確かめている）
 - メモ:
   - worktree では `rake setup` の後、`rake aot:regen` で `picoruby-bench_tick` を作る（gitignore の生成物）
   - `rake setup` の clone が submodule の途中で切れると、中身が空の submodule が残る（`estalloc.h` not found）。
     `git -C vendor/picoruby submodule update --init --recursive` の後、空のものを `git -C <submodule> reset --hard` で戻す
+  - 使い終わった `build/ios-repl-{device,catalyst}`、`build/ios-repl-app-device`、`build/aot` は消した。
+    続きで要るなら `rake aot:regen`、`rake ios:repl:device:lib` などで作り直す
   - `smoke:picorake` の CLI は `build/picoruby_repl_eval_picorake`（`/tmp` は他の checkout と取り合うので使わない）
 
 ## タスク
