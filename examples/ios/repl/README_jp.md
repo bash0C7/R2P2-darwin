@@ -250,6 +250,22 @@ speedup: 7.8x
   （`--aot`で起動して`parity: OK`を待つ）。起動引数`--aot`でPerl AOTから始まります。
 - mruby_plの`Ppism.capture`と`tools/aot.rb kernel`を使うので、`PPISM_DIR`はそれを含むmruby_plを指します。
 
+## Ruby → Perl
+
+アプリには、mruby_plの`picoruby-prism-ast`と`picoruby-ppism-r2p`も入っています。
+Rubyの画面で、RubyをPerlのソースに変換できます（ホストのCRubyと同じ変換で、同じPerlが出ます）。
+
+```ruby
+puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
+Prism.parse("1 + 2").value.statements.body[0].name   # => :+（prismの木）
+```
+
+- `Prism.parse`は、PicoRubyのコンパイラが使っているprismの木を、CRubyのprism gemと同じクラスで返します。
+- Simulatorを使わずに確かめるには`rake smoke:r2p`。mruby_plの`test/r2p/fixtures/*.rb`をrepl_evalで変換し、
+  CRubyの変換と同じPerlになるかを比べます。estalloc（iOSと同じ）で、木が使うメモリも表示します
+  （431バイトのRubyで約15KB）。
+- gemはどちらも`PPISM_DIR`の隣（mruby_plのチェックアウト）から組み込みます。
+
 ## 使えるRubyの範囲
 
 このexampleは`build_config/r2p2-picoruby-ios-repl-{sim,device}.rb`がフルREPLの

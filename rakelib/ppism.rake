@@ -43,6 +43,53 @@ namespace :smoke do
   end
 end
 
+namespace :smoke do
+  desc "Convert mruby_pl's Ruby demos to Perl through repl_eval (picoruby-ppism-r2p) on the host twin of the iOS REPL build, against CRuby's Perl (env: PPISM_DIR)"
+  task r2p: :setup do
+    host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
+    cli = "/tmp/picoruby_repl_eval_ppism"
+    link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
+    # CRuby's Perl is the answer key; mruby_pl's own tests check it against perl.
+    require File.expand_path("../lib/ppism/ruby_to_perl", PPISM_DIR)
+
+    run = lambda do |ruby|
+      path = "/tmp/picoruby_r2p_case.rb"
+      File.write(path, ruby)
+      `#{cli.shellescape} #{path.shellescape}`
+    end
+
+    fixtures = Dir.glob(File.join(PPISM_DIR, "..", "test", "r2p", "fixtures", "*.rb")).sort
+    abort "no fixtures under #{PPISM_DIR}/../test/r2p/fixtures" if fixtures.empty?
+    failures = []
+    fixtures.each do |rb|
+      src = File.read(rb)
+      expected = Ppism::RubyToPerl.convert(src)
+      got = run.call(PpismSource.wrap_r2p(src))
+      ok = got == expected
+      failures << File.basename(rb) unless ok
+      puts "#{ok ? "PASS" : "FAIL"} #{File.basename(rb)}"
+      puts "  expected: #{expected[0, 200].inspect}\n  got:      #{got[0, 200].inspect}" unless ok
+    end
+
+    # What a tree costs under estalloc (PICORB_ALLOC_ESTALLOC, as on iOS):
+    # the heap in use with the largest demo's tree held, against without.
+    largest = fixtures.max_by { |f| File.size(f) }
+    probe = PpismSource.heredoc(File.read(largest), "R2P_RUBY") { |t| "src = <<'#{t}'" } + <<~'RUBY'
+      GC.start
+      before = PicoRubyVM.memory_statistics[:used]
+      tree = Prism.parse(src)
+      GC.start
+      held = PicoRubyVM.memory_statistics[:used] - before
+      perl = Ppism::RubyToPerl.convert(src)
+      puts "tree: #{held} bytes held, #{src.bytesize}B of Ruby -> #{perl.bytesize}B of Perl"
+    RUBY
+    puts "#{File.basename(largest)} #{run.call(probe).strip}"
+
+    abort "smoke:r2p: #{failures.size} failed: #{failures.join(", ")}" unless failures.empty?
+    puts "smoke:r2p: ALL OK"
+  end
+end
+
 namespace :ios do
   namespace :repl do
     desc "Observe the REPL app launched in Perl mode (--perl), once per parser (env: OBSERVE_N, SIM_UDID)"

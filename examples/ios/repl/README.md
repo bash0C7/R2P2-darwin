@@ -271,6 +271,25 @@ speedup: 7.8x
 - It uses mruby_pl's `Ppism.capture` and `tools/aot.rb kernel`, so `PPISM_DIR`
   must point at a mruby_pl that has them.
 
+## Ruby → Perl
+
+The app also links mruby_pl's `picoruby-prism-ast` and `picoruby-ppism-r2p`,
+so the Ruby screen can turn Ruby into Perl source — the same conversion as
+on the host's CRuby, giving the same Perl.
+
+```ruby
+puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
+Prism.parse("1 + 2").value.statements.body[0].name   # => :+ (prism's tree)
+```
+
+- `Prism.parse` returns the tree of the prism that PicoRuby's compiler uses,
+  in the same classes as CRuby's prism gem.
+- Check it without a Simulator with `rake smoke:r2p`: it converts mruby_pl's
+  `test/r2p/fixtures/*.rb` through repl_eval and compares with CRuby's Perl.
+  It also prints what a tree costs under estalloc, as on iOS (about 15 KB for
+  431 bytes of Ruby).
+- Both gems come from next to `PPISM_DIR` (the mruby_pl checkout).
+
 ## What Ruby is available
 
 This example is built by `build_config/r2p2-picoruby-ios-repl-{sim,device}.rb`

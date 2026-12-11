@@ -31,6 +31,28 @@ class TestPpismSource < Minitest::Test
   end
 end
 
+# Ruby -> Perl: the Ruby to convert also travels in a quoted heredoc.
+class TestR2PSource < Minitest::Test
+  def converted(ruby)
+    captured = nil
+    Object.const_set(:Ppism, Module.new) unless defined?(::Ppism)
+    ::Ppism.const_set(:RubyToPerl, Module.new) unless defined?(::Ppism::RubyToPerl)
+    ::Ppism::RubyToPerl.define_singleton_method(:convert) { |src| captured = src; "" }
+    eval(PpismSource.wrap_r2p(ruby), binding)
+    captured
+  end
+
+  def test_carries_ruby_with_interpolation_literally
+    ruby = %q(puts "a\tb #{1 + 2}") + "\n"
+    assert_equal ruby, converted(ruby)
+  end
+
+  def test_picks_a_terminator_the_source_does_not_contain
+    ruby = "x = 1\nR2P_RUBY\n"
+    assert_equal ruby, converted(ruby)
+  end
+end
+
 # The REPL app builds the same Ruby in Swift (PerlSource.swift); both must
 # agree on every input, including ones that collide with the terminator.
 class TestPerlSourceSwift < Minitest::Test

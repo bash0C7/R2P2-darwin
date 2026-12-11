@@ -72,7 +72,12 @@ MRuby::CrossBuild.new("ios-repl-catalyst") do |conf|
   # (PPISM_DIR overrides). Its Racc runtime needs mruby-catch, named by path
   # so it resolves to the vendored mruby's gem.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
-  conf.gem gemdir: ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+  ppism = ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+  conf.gem gemdir: ppism
+  # Ruby -> Perl in the REPL: Prism.parse over the compiler's own prism
+  # (picoruby-prism-ast) and Ppism::RubyToPerl, both next to picoruby-ppism.
+  conf.gem gemdir: File.expand_path("../picoruby-prism-ast", ppism)
+  conf.gem gemdir: File.expand_path("../picoruby-ppism-r2p", ppism)
 
   # The REPL's Rakefile pane: picorake-cli (with its core gem), pinned to a
   # picorake commit, and the example gem that runs it. Not picorake-spawn or
