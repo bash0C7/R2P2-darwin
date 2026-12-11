@@ -1,7 +1,8 @@
 # Host twin of r2p2-picoruby-ios-repl-sim.rb's gem set plus picoruby-ppism,
 # so `rake smoke:ppism` can run Perl through repl_eval (the same bridge the
 # iOS REPL app links) without a Simulator. The bench gems are left out: they
-# need Metal / AOT output that has nothing to do with ppism.
+# need Metal / AOT output that has nothing to do with ppism. `rake smoke:picorake`
+# runs the REPL's Rakefile pane on it too.
 PPISM_GEMDIR = ENV["PPISM_DIR"] ||
   File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
 
@@ -33,4 +34,10 @@ MRuby::Build.new("host") do |conf|
   # dependency resolves to the vendored mruby's gem, not the mgem list.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
   conf.gem gemdir: PPISM_GEMDIR
+
+  # picorake for the REPL's Rakefile pane: picorake-cli (with its core gem),
+  # pinned to a picorake commit, and the example gem that runs it.
+  conf.gem github: "bash0C7/picorake", path: "mrbgems/picorake-cli",
+           checksum_hash: "df6dc4d56640aa90e6ca6295e5bde727b4d4c202"
+  conf.gem File.expand_path("../examples/ios/repl/picoruby-picorake_repl", __dir__)
 end
