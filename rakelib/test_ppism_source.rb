@@ -53,10 +53,13 @@ class TestR2PSource < Minitest::Test
   end
 end
 
-# The REPL app builds the same Ruby in Swift (PerlSource.swift); both must
+# The REPL app builds the same Ruby in Swift (PerlSource.swift and
+# RubyToPerlSource.swift, on Heredoc.swift); both must
 # agree on every input, including ones that collide with the terminator.
 class TestPerlSourceSwift < Minitest::Test
-  SWIFT = File.expand_path("../examples/ios/repl/Sources/PerlSource.swift", __dir__)
+  SOURCES = File.expand_path("../examples/ios/repl/Sources", __dir__)
+  PERL = ["Heredoc.swift", "PerlSource.swift"].map { File.join(SOURCES, _1) }
+  R2P = ["Heredoc.swift", "RubyToPerlSource.swift"].map { File.join(SOURCES, _1) }
   CASES = ["print 1;\n", "print 1;", %q(print "a\tb #{1} \\ '";) + "\n",
            "PPISM_PERL\nPPISM_PERL_\nx\n", "", "\n\n"]
 
@@ -75,7 +78,7 @@ class TestPerlSourceSwift < Minitest::Test
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
       SWIFT
       exe = File.join(dir, "wrap")
-      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      assert system("xcrun", "swiftc", "-o", exe, *PERL, main), "swiftc failed"
       got = JSON.parse(IO.popen([exe, cases_json], &:read))
       assert_equal CASES.map { |c| PpismSource.wrap(c, :racc) }, got
     end
@@ -92,11 +95,11 @@ class TestPerlSourceSwift < Minitest::Test
         import Foundation
         let data = FileManager.default.contents(atPath: CommandLine.arguments[1])!
         let cases = try! JSONSerialization.jsonObject(with: data) as! [String]
-        let out = cases.map { PerlSource.wrapRubyToPerl($0) }
+        let out = cases.map { RubyToPerlSource.wrap($0) }
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
       SWIFT
       exe = File.join(dir, "wrap")
-      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      assert system("xcrun", "swiftc", "-o", exe, *R2P, main), "swiftc failed"
       got = JSON.parse(IO.popen([exe, cases_json], &:read))
       assert_equal (CASES + ["R2P_RUBY\nR2P_RUBY_\n"]).map { |c| PpismSource.wrap_r2p(c) }, got
     end
@@ -104,13 +107,13 @@ class TestPerlSourceSwift < Minitest::Test
 end
 
 class TestStraightenQuotesSwift < Minitest::Test
-  SWIFT = TestPerlSourceSwift::SWIFT
+  SWIFT = File.join(TestPerlSourceSwift::SOURCES, "TypedText.swift")
 
   def test_curly_quotes_from_the_ios_keyboard_become_straight
     require "tmpdir"
     Dir.mktmpdir do |dir|
       main = File.join(dir, "main.swift")
-      File.write(main, %(print(PerlSource.straightenQuotes("print \\u{201C}hi\\u{201D}, \\u{2018}x\\u{2019};"), terminator: "")\n))
+      File.write(main, %(print(TypedText.straightenQuotes("print \\u{201C}hi\\u{201D}, \\u{2018}x\\u{2019};"), terminator: "")\n))
       exe = File.join(dir, "sq")
       assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
       assert_equal %(print "hi", 'x';), IO.popen([exe], &:read)

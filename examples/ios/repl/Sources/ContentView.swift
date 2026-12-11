@@ -384,12 +384,12 @@ struct ContentView: View {
         shown = .output
         // Run picoruby on a background thread to avoid blocking SwiftUI layout.
         let program = switch language {
-        case .ruby: PerlSource.straightenQuotes(source)
-        case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
+        case .ruby: TypedText.straightenQuotes(source)
+        case .perl: PerlSource.wrap(TypedText.straightenQuotes(perlSource), parser: parser)
         case .aot: AotSource.compare(name: AotSource.name, parser: parser)
-        case .r2p: PerlSource.wrapRubyToPerl(PerlSource.straightenQuotes(r2pSource))
-        case .rake: RakeSource.wrap(PerlSource.straightenQuotes(rakeSource), dir: RakeSource.workDir,
-                                    args: PerlSource.straightenQuotes(rakeArgs))
+        case .r2p: RubyToPerlSource.wrap(TypedText.straightenQuotes(r2pSource))
+        case .rake: RakeSource.wrap(TypedText.straightenQuotes(rakeSource), dir: RakeSource.workDir,
+                                    args: TypedText.straightenQuotes(rakeArgs))
         }
         let fetchAotSource = language == .aot && aotSource.isEmpty
         DispatchQueue.global(qos: .userInitiated).async {
