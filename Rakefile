@@ -85,8 +85,14 @@ end
 # its files are inputs the repo-file digest above cannot see.
 def external_gem_digests(cfg)
   return [] unless File.file?(cfg) && File.read(cfg).include?("picoruby-ppism")
-  Dir.glob(File.join(PPISM_DIR, "**", "*")).select { |f| File.file?(f) }.sort
-     .map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
+  ppism_source_files.map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
+end
+
+# The gem dir holds only the C parser and mrbgem.rake; the Ruby it compiles
+# is the checkout's lib/ppism (spec.rbfiles), next to the gem dir.
+def ppism_source_files
+  [PPISM_DIR, File.join(File.dirname(PPISM_DIR), "lib", "ppism")]
+    .flat_map { |d| Dir.glob(File.join(d, "**", "*")) }.select { |f| File.file?(f) }.sort
 end
 
 def mruby_build_record(inputs, output)

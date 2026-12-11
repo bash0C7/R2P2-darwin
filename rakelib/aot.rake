@@ -90,7 +90,7 @@ end
 
 AotPerl.kernels(ROOT, BUILD_DIR).each do |k|
   gem_rake = File.join(k[:gem_dir], "mrbgem.rake")
-  sources  = [k[:pl], AOT_PINS_FILE, AotPerl.tool(PPISM_DIR)] + Dir.glob(File.join(PPISM_DIR, "mrblib", "*.rb"))
+  sources  = [k[:pl], AOT_PINS_FILE, AotPerl.tool(PPISM_DIR)] + ppism_source_files
   file gem_rake => sources do
     Rake::Task["aot:setup"].invoke
     aot_regen_perl_kernel(k, File.join(AOT_SCRATCH, "spinel"), File.join(AOT_SCRATCH, "suppify"))
