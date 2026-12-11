@@ -67,6 +67,14 @@ BLE_init(const uint8_t *profile, int ble_role)
   return 0;
 }
 
+/* The BLE class ends (its VM closes). Nothing is let go here, as in the
+ * rp2040 port: the Swift backends stay, and the next BLE_init sets them up
+ * for its role again; the heartbeat timer is armed once per process. */
+void
+BLE_final(void)
+{
+}
+
 void
 BLE_hci_power_control(uint8_t power_mode)
 {
