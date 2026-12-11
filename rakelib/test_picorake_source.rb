@@ -39,7 +39,7 @@ end
 # The REPL app builds the same Ruby in Swift (RakeSource.swift); both must
 # agree on every input, including ones that collide with the terminator.
 class TestRakeSourceSwift < Minitest::Test
-  SWIFT = File.expand_path("../examples/ios/repl/Sources/RakeSource.swift", __dir__)
+  SWIFT = ["Heredoc.swift", "RakeSource.swift"].map { File.expand_path("../examples/ios/repl/Sources/#{_1}", __dir__) }
   CASES = [["task :a\n", "/tmp/w", ""], ["task :a", "/tmp/w", "-n a"],
            [%q(task(:a) { puts "#{1} \\ '" }) + "\n", %q(/tmp/it's\dir), %q(greet[it's,a\b])],
            ["PICORAKE_RAKEFILE\nPICORAKE_RAKEFILE_\nx\n", "/tmp/w", "x"], ["", "", ""], ["\n\n", "/", " "]]
@@ -59,7 +59,7 @@ class TestRakeSourceSwift < Minitest::Test
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
       SWIFT
       exe = File.join(dir, "wrap")
-      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      assert system("xcrun", "swiftc", "-o", exe, *SWIFT, main), "swiftc failed"
       got = JSON.parse(IO.popen([exe, cases_json], &:read))
       assert_equal CASES.map { |c| PicorakeSource.wrap(*c) }, got
     end

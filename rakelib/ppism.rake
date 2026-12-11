@@ -2,18 +2,27 @@ require_relative "ppism_source"
 
 SMOKE_PPISM_CONFIG = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism.rb")
 
+# Builds the host twin of an iOS REPL libmruby (+cfg+) and links repl_eval into
+# +cli+, then returns a lambda that writes a Ruby program to +case_file+, runs
+# it through the CLI (stdin closed with null_stdin: true) and returns what it
+# printed.
+def repl_eval_runner(cfg, cli, case_file)
+  host_mruby_build(host_env(cfg), cfg)
+  link_bridge(cfg, "repl_eval_cli.c", cli)
+  lambda do |ruby, null_stdin: false|
+    File.write(case_file, ruby)
+    `#{cli.shellescape} #{case_file.shellescape}#{null_stdin ? " </dev/null" : ""}`
+  end
+end
+
 namespace :smoke do
   desc "Run mruby_pl's Perl fixtures through repl_eval on a host build with picoruby-ppism, against perl's output"
   task ppism: :setup do
-    host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
-    cli = "/tmp/picoruby_repl_eval_ppism"
-    link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
+    run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_ppism_case.rb")
 
     failures = []
     check = lambda do |label, ruby, expected|
-      path = "/tmp/picoruby_ppism_case.rb"
-      File.write(path, ruby)
-      got = `#{cli.shellescape} #{path.shellescape}`
+      got = run.call(ruby)
       if ruby.start_with?("Ppism.demo")
         # demo prints "# Output", the program's output, then "# Ruby (parser)"
         # on a line of its own, adding a newline when the output lacks one.
@@ -56,18 +65,10 @@ end
 namespace :smoke do
   desc "Run mruby_pl's Ruby demos through Ppism::RubyToPerl.demo and repl_eval (picoruby-ppism-r2p) on the host twin of the iOS REPL build: the Perl and the output must be CRuby's (env: PPISM_DIR)"
   task r2p: :setup do
-    host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
-    cli = "/tmp/picoruby_repl_eval_ppism"
-    link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
+    run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_r2p_case.rb")
     # CRuby's demo is the answer key: its Perl (mruby_pl's own tests check it
     # against perl) and the Ruby's own output.
     require File.expand_path("../lib/ppism/ruby_to_perl", PPISM_DIR)
-
-    run = lambda do |ruby|
-      path = "/tmp/picoruby_r2p_case.rb"
-      File.write(path, ruby)
-      `#{cli.shellescape} #{path.shellescape}`
-    end
 
     fixtures = Dir.glob(File.join(PPISM_DIR, "..", "test", "r2p", "fixtures", "*.rb")).sort
     abort "no fixtures under #{PPISM_DIR}/../test/r2p/fixtures" if fixtures.empty?
@@ -137,9 +138,7 @@ end
 namespace :smoke do
   desc "Run mruby_pl's coverage probes through repl_eval (descent) and list where picoruby differs from perl"
   task ppism_probes: :setup do
-    host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
-    cli = "/tmp/picoruby_repl_eval_ppism"
-    link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
+    run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_ppism_probe.rb")
     require File.expand_path("../test/coverage/coverage", PPISM_DIR)
     probes = Coverage.load_probes
     (ENV["PARSERS"] || "descent racc lrama").split.each do |parser|
@@ -149,9 +148,7 @@ namespace :smoke do
         pl = "/tmp/picoruby_ppism_probe.pl"
         File.write(pl, probe.code)
         expected = probe.expect || `perl #{pl.shellescape} 2>/dev/null </dev/null`
-        rb = "/tmp/picoruby_ppism_probe.rb"
-        File.write(rb, "Ppism.run(<<'PPISM_PERL_', parser: :#{parser})\n#{probe.code}PPISM_PERL_\n")
-        got = `#{cli.shellescape} #{rb.shellescape} </dev/null`
+        got = run.call("Ppism.run(<<'PPISM_PERL_', parser: :#{parser})\n#{probe.code}PPISM_PERL_\n", null_stdin: true)
         if got == expected
           pass += 1
         else
@@ -168,18 +165,14 @@ namespace :smoke do
   desc "Run the REPL's Perl AOT comparison (interpreter vs ppism+spinel) through repl_eval on a host build, against perl's output"
   task ppism_aot: [:setup, File.join(ROOT, "examples", "ios", "repl", "picoruby-fib_pl", "mrbgem.rake")] do
     cfg = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism-aot.rb")
-    host_mruby_build(host_env(cfg), cfg)
-    cli = "/tmp/picoruby_repl_eval_ppism_aot"
-    link_bridge(cfg, "repl_eval_cli.c", cli)
+    run = repl_eval_runner(cfg, "/tmp/picoruby_repl_eval_ppism_aot", "/tmp/picoruby_ppism_aot_case.rb")
 
     require_relative "aot_source"
-    rb = "/tmp/picoruby_ppism_aot_case.rb"
     pl = File.join(ROOT, "examples", "ios", "repl", "aot-kernel", "fib.pl")
     expected = `perl #{pl.shellescape}`
     failures = []
     %i[descent racc lrama].each do |parser|
-      File.write(rb, AotSource.compare("FibPl", parser))
-      got = `#{cli.shellescape} #{rb.shellescape}`
+      got = run.call(AotSource.compare("FibPl", parser))
       puts got
       aot = got[/== ppism \+ spinel \(AOT, native\) ==\n(.*?)time: /m, 1]
       failures << "#{parser}: AOT output #{aot.inspect} != perl #{expected.inspect}" unless aot == expected

@@ -7,12 +7,7 @@ import Foundation
 // rakelib/test_picorake_source.rb checks it against.
 enum RakeSource {
     static func wrap(_ rakefile: String, dir: String, args: String) -> String {
-        var src = rakefile
-        if !src.hasSuffix("\n") { src += "\n" }
-        let lines = Set(src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
-        var term = "PICORAKE_RAKEFILE"
-        while lines.contains(term) { term += "_" }
-        return "PicorakeRepl.run(<<'\(term)', \(literal(dir)), \(literal(args)))\n\(src)\(term)\n"
+        Heredoc.wrap(rakefile, terminator: "PICORAKE_RAKEFILE") { "PicorakeRepl.run(<<'\($0)', \(literal(dir)), \(literal(args)))" }
     }
 
     static func literal(_ text: String) -> String {
