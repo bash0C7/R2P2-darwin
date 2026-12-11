@@ -56,10 +56,16 @@ targets:
           # because a Simulator build happened to run first on that machine.
           - "$(SRCROOT)/../../../build/ios-repl-sim/include"
           - "$(SRCROOT)/../../../build/ios-repl-device/include"
+          - "$(SRCROOT)/../../../build/ios-repl-catalyst/include"
           - "$(SRCROOT)/../../../vendor/picoruby/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-task/include"
           - "$(SRCROOT)/../../../bridge"
         LIBRARY_SEARCH_PATHS:
           - "$(SRCROOT)/Vendor/lib"
+        # Mac Catalyst links its own archive (rake ios:repl:mac:lib), so
+        # building for the Mac never swaps out the iOS one in Vendor/lib.
+        "LIBRARY_SEARCH_PATHS[sdk=macosx*]":
+          - "$(SRCROOT)/Vendor-catalyst/lib"
+        SUPPORTS_MACCATALYST: "YES"
         OTHER_LDFLAGS:
           - "-lmruby"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"   # launch screen => full-screen layout (no letterbox)

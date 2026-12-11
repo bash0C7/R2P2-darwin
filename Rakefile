@@ -225,15 +225,15 @@ def device_build(proj, scheme, derived, archs:, platform: "iOS")
      "ARCHS=#{archs} -allowProvisioningUpdates#{registration} build"
 end
 
-# The iOS app on this Mac ("Designed for iPad"): an iphoneos arm64 build, so
-# it links the device libmruby.a, and it must be signed by a team: Xcode
-# rejects ad-hoc signing for the iOS SDK. The destination is spelled by its
-# variant; the bracketed name -showdestinations prints does not parse.
-def mac_ipad_build(proj, scheme, derived)
+# The iPad app built for Mac Catalyst: a macOS app, so "Sign to Run Locally"
+# (ad-hoc, no Apple ID in Xcode) launches it. Run as "Designed for iPad"
+# instead, the iOS build would need a team's signature: ad-hoc is refused for
+# the iOS SDK, and macOS refuses to launch it unprovisioned (LS error -10673).
+def catalyst_build(proj, scheme, derived)
   sh "xcodebuild -project #{proj.shellescape} -scheme #{scheme} " \
-     "-destination 'platform=macOS,arch=arm64,variant=Designed for iPad' " \
+     "-destination 'platform=macOS,arch=arm64,variant=Mac Catalyst' " \
      "-derivedDataPath #{derived.shellescape} " \
-     "-allowProvisioningUpdates -allowProvisioningDeviceRegistration build"
+     "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build"
 end
 
 # Unsigned generic-device build: compiles and links the device app against
@@ -573,14 +573,30 @@ namespace :ios do
   namespace :repl do
     namespace :mac do
       repl_dir = File.join(ROOT, "examples", "ios", "repl")
-      desc "Build the PicoRuby Runner for this Mac as an iPad app (Designed for iPad), signed; run it from Xcode's My Mac destination"
-      task :build do
-        mac_ipad_build(File.join(repl_dir, "PicoRubyRunner.xcodeproj"), "PicoRubyRunner",
-                       File.join(ROOT, "build", "ios-repl-mac"))
+      derived = File.join(ROOT, "build", "ios-repl-catalyst-app")
+
+      # Its own Vendor dir: project.yml links it only for the macosx SDK, so the
+      # Catalyst archive never takes the place of the Simulator or device one.
+      desc "Cross-build libmruby.a (Mac Catalyst arm64) for the PicoRuby Runner and stage under examples/ios/repl/Vendor-catalyst (env: IOS_MIN)"
+      task lib: :setup do
+        stage_libmruby("r2p2-picoruby-ios-repl-catalyst.rb", "ios-repl-catalyst",
+                       File.join(repl_dir, "Vendor-catalyst"))
       end
 
-      desc "Full Mac pipeline: device:lib -> gen -> mac:build (run ios:repl:lib before the next Simulator build)"
-      task all: ["ios:repl:device:lib", "ios:repl:gen", :build]
+      desc "Build the PicoRuby Runner for this Mac (Mac Catalyst), signed to run locally (no Apple ID needed)"
+      task :build do
+        catalyst_build(File.join(repl_dir, "PicoRubyRunner.xcodeproj"), "PicoRubyRunner", derived)
+      end
+
+      desc "Launch the Mac Catalyst PicoRuby Runner (env: APP_LAUNCH_ARGS, e.g. --perl)"
+      task :run do
+        app = built_app(derived, "*-maccatalyst", "PicoRubyRunner", "ios:repl:mac:build")
+        args = Shellwords.split(ENV["APP_LAUNCH_ARGS"].to_s)
+        sh "open -n #{app.shellescape}#{args.empty? ? "" : " --args #{args.shelljoin}"}"
+      end
+
+      desc "Full Mac pipeline: mac:lib -> gen -> mac:build -> mac:run"
+      task all: [:lib, "ios:repl:gen", :build, :run]
     end
   end
 

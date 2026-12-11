@@ -83,39 +83,42 @@ Team IDに置き換えてください。詳細は
 rake ios:device:all
 ```
 
-### Mac（Designed for iPad）
+### Mac（Mac Catalyst）
 
-Apple SiliconのMacは、iPad用のビルドをそのまま動かせます。Mac用のtargetは足さず、
-iOSのappをXcodeの`My Mac (Designed for iPad)`で起動します。
+同じiPad用のSwiftUIのコードを、Mac Catalystで本物のmacOSアプリとしてbuildします。
+XcodeにApple IDが無くても、ad-hoc署名（Sign to Run Locally）で起動できます。
 
 ```sh
-rake ios:repl:mac:all   # device:lib -> gen -> mac:build
+rake ios:repl:mac:all                         # mac:lib -> gen -> mac:build -> mac:run
+APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 ```
-
-ビルドが通ったら、Xcodeでrun destinationを`My Mac (Designed for iPad)`にして
-Run（⌘R）します。Xcode MCPなら`XcodeSwitchRunDestination`で同じ先を選び、
-`RunProject`します。
 
 勘所:
 
-- **iphoneos（実機）のbuildです。** Simulator用ではなく実機用の`libmruby.a`をlinkします。
-  Simulator用とは`Vendor/lib/libmruby.a`を共有するので、Mac向けの後にSimulatorを
-  buildする前は`rake ios:repl:lib`を、逆は`rake ios:repl:device:lib`を通します。
-  どちらもarm64なので`lipo -info`では区別できません。objectの`LC_BUILD_VERSION`の
-  platformを見ます（`2`が実機、`7`がSimulator）:
-  `ar -x Vendor/lib/libmruby.a <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
-- **teamの署名が必須です。** XcodeのSettings → AccountsにApple IDが無いと
-  `No Accounts`で止まります。ad-hoc署名（`CODE_SIGN_IDENTITY=-`）は
-  `Ad Hoc code signing is not allowed with SDK 'iOS …'`で拒否されます。
-  `mac:build`は`-allowProvisioningDeviceRegistration`付きなので、初回にこのMacが
-  teamのdeviceとして登録されます。
-- **destinationはvariantで書きます。** `-showdestinations`が出す
-  `variant:Designed for [iPad,iPhone]`は`-destination`に渡すと角括弧で解釈に失敗します。
-  `platform=macOS,arch=arm64,variant=Designed for iPad`と書きます。
-- **画面はiPadの幅（regular）になります。** 左にエディタ、右に出力とRubyが並びます。
-  Macでは全体が縮小されて表示されるので、コードの文字はメニューバーの
-  View → Bigger Text（⌘+）/ Smaller Text（⌘-）/ Actual Size（⌘0）で変えます。
-  大きさは`@AppStorage`に残ります。
+- **Designed for iPadではなくCatalystにした理由。** Designed for iPadはiOS（iphoneos）の
+  buildをそのままMacで動かす方式で、teamの署名が要ります。XcodeのSettings → Accountsに
+  Apple IDが無いと`No Accounts`で止まり、ad-hoc署名は
+  `Ad Hoc code signing is not allowed with SDK 'iOS …'`で拒否されます。署名なしでbuildして
+  後からad-hoc署名し、`X.app/Wrapper/X.app` + `WrappedBundle`の形に包んでも、`open`は
+  LaunchServicesのerror -10673で起動を拒否します。Catalystの成果物はmacOSのappなので、この制約がありません。
+- **libmrubyはCatalyst専用です。** `build_config/r2p2-picoruby-ios-repl-catalyst.rb`が
+  macOSのSDKに対して`-target arm64-apple-ios17.0-macabi`でcompileします。gemとdefineは
+  実機用と同じです。置き場所は`Vendor-catalyst/`で、`project.yml`が
+  `LIBRARY_SEARCH_PATHS[sdk=macosx*]`でmacosxのSDKのときだけそこを見ます。そのため
+  Simulator用・実機用が取り合う`Vendor/lib`には触れません。
+- **libの種類はplatformで見分けます。** どれもarm64なので`lipo -info`では区別できません。
+  objectの`LC_BUILD_VERSION`の`platform`を見ます（`2`が実機、`6`がCatalyst、`7`がSimulator）:
+  `ar -x <libmruby.a> <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
+- **destinationは`platform=macOS,arch=arm64,variant=Mac Catalyst`です。**
+  `-showdestinations`が出す`variant:Designed for [iPad,iPhone]`のような角括弧つきの名前は、
+  `-destination`に渡すと解釈に失敗します。
+- **Catalystのappは`kill`（TERM）では終わりません。** 端末から起動したものは⌘Qで終えるか、
+  pidを指定して`kill -9`します。
+- **Macでも画面はiPadの幅（regular）になります。** 左にエディタ、右に出力とRubyが並びます。
+  コードの文字の大きさは、メニューバーのView → Bigger Text（⌘+）/ Smaller Text（⌘-）/
+  Actual Size（⌘0）で変えます。大きさは`@AppStorage`に残ります。
+- **出力は標準出力にも出ます。** `ContentView.run()`は結果を`print`するので、
+  `Contents/MacOS/PicoRubyRunner --perl`を直接起動すれば、画面を見ずに結果を確かめられます。
 - **`Sources/`にSwiftのfileを足したら`rake ios:repl:gen`をやり直します。**
   xcodegenは生成時に`Sources/`を見るので、足しただけでは`cannot find … in scope`になります。
 

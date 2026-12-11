@@ -4,6 +4,7 @@
 /build/
 # staged lib + headers + generated project (per example)
 /examples/*/*/Vendor/
+/examples/*/*/Vendor-catalyst/
 /examples/*/*/*.xcodeproj
 # process docs (kept local; may hold in-progress / sensitive notes)
 /HANDOFF.md

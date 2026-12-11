@@ -84,38 +84,45 @@ Before the first on-device build, replace `DEVELOPMENT_TEAM: YOUR_TEAM_ID` in
 rake ios:device:all
 ```
 
-### Mac (Designed for iPad)
+### Mac (Mac Catalyst)
 
-An Apple silicon Mac runs the iPad build as is. There is no Mac target: the
-iOS app runs from Xcode's `My Mac (Designed for iPad)` destination.
+The same iPad SwiftUI code builds as a real macOS app with Mac Catalyst. It
+launches signed to run locally (ad-hoc), with no Apple ID in Xcode.
 
 ```sh
-rake ios:repl:mac:all   # device:lib -> gen -> mac:build
+rake ios:repl:mac:all                         # mac:lib -> gen -> mac:build -> mac:run
+APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # start in Perl
 ```
-
-Then pick `My Mac (Designed for iPad)` as the run destination in Xcode and Run
-(⌘R); with the Xcode MCP, `XcodeSwitchRunDestination` to it and `RunProject`.
 
 Things that bite:
 
-- **It is an iphoneos (device) build.** It links the device `libmruby.a`, which
-  shares `Vendor/lib/libmruby.a` with the Simulator one: run `rake ios:repl:lib`
-  before the next Simulator build, and `rake ios:repl:device:lib` before the next
-  Mac one. Both are arm64, so `lipo -info` cannot tell them apart; read the
-  platform in an object's `LC_BUILD_VERSION` (`2` device, `7` Simulator):
-  `ar -x Vendor/lib/libmruby.a <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
-- **It must be signed by a team.** With no Apple ID in Xcode → Settings →
-  Accounts it stops at `No Accounts`; ad-hoc signing (`CODE_SIGN_IDENTITY=-`) is
-  refused with `Ad Hoc code signing is not allowed with SDK 'iOS …'`. `mac:build`
-  passes `-allowProvisioningDeviceRegistration`, so the first build registers
-  this Mac as a device of the team.
-- **Name the destination by its variant.** `-showdestinations` prints
-  `variant:Designed for [iPad,iPhone]`, whose brackets `-destination` fails to
-  parse; write `platform=macOS,arch=arm64,variant=Designed for iPad`.
-- **The window has the iPad (regular) width.** The editor sits on the left,
-  output and Ruby on the right. The Mac scales the whole app down, so the code
-  size is in the menu bar: View → Bigger Text (⌘+) / Smaller Text (⌘-) /
-  Actual Size (⌘0), kept in `@AppStorage`.
+- **Why Catalyst, not Designed for iPad.** Designed for iPad runs the iOS
+  (iphoneos) build on the Mac and needs a team's signature: with no Apple ID in
+  Xcode → Settings → Accounts it stops at `No Accounts`, and ad-hoc signing is
+  refused with `Ad Hoc code signing is not allowed with SDK 'iOS …'`. Built
+  unsigned, signed ad-hoc afterwards and wrapped as `X.app/Wrapper/X.app` +
+  `WrappedBundle`, it is still refused by `open` with LaunchServices error
+  -10673. A Catalyst build is a macOS app and has none of these limits.
+- **Catalyst has its own libmruby.** `build_config/r2p2-picoruby-ios-repl-catalyst.rb`
+  compiles against the macOS SDK with `-target arm64-apple-ios17.0-macabi`, with
+  the device gems and defines. It is staged in `Vendor-catalyst/`, which
+  `project.yml` links only for the macosx SDK (`LIBRARY_SEARCH_PATHS[sdk=macosx*]`),
+  so it never touches the `Vendor/lib` that the Simulator and device builds share.
+- **Tell the archives apart by platform.** All are arm64, so `lipo -info` cannot;
+  read `platform` in an object's `LC_BUILD_VERSION` (`2` device, `6` Catalyst,
+  `7` Simulator): `ar -x <libmruby.a> <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
+- **The destination is `platform=macOS,arch=arm64,variant=Mac Catalyst`.**
+  Bracketed names such as `-showdestinations`' `variant:Designed for [iPad,iPhone]`
+  fail to parse as a `-destination`.
+- **A Catalyst app ignores `kill` (TERM).** Quit one started from a terminal with
+  ⌘Q, or `kill -9` its pid.
+- **The window has the iPad (regular) width on the Mac too.** The editor sits on
+  the left, output and Ruby on the right. The code size is in the menu bar:
+  View → Bigger Text (⌘+) / Smaller Text (⌘-) / Actual Size (⌘0), kept in
+  `@AppStorage`.
+- **The output also goes to stdout.** `ContentView.run()` prints each result, so
+  running `Contents/MacOS/PicoRubyRunner --perl` directly checks a run without
+  looking at the window.
 - **After adding a Swift file to `Sources/`, run `rake ios:repl:gen` again.**
   xcodegen reads `Sources/` when it generates; until then the build fails
   with `cannot find … in scope`.

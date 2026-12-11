@@ -1,0 +1,73 @@
+# Mac Catalyst (arm64, macosx SDK, macabi target) full-REPL cross-build for
+# picoruby → libmruby.a, for running the iPad REPL app on a Mac. Catalyst is
+# the way to run it on a Mac with no Apple ID in Xcode: the result is a macOS
+# app, which "Sign to Run Locally" (ad-hoc) can launch, whereas the iOS app run
+# as "Designed for iPad" is refused unless a team signs it.
+#
+# Same gem set and defines as r2p2-picoruby-ios-repl-device.rb; only the
+# toolchain target differs (the iOS API surface, built against the macOS SDK).
+
+sdk_path = `xcrun --sdk macosx --show-sdk-path`.strip
+clang    = `xcrun --sdk macosx --find clang`.strip
+ar       = `xcrun --sdk macosx --find ar`.strip
+ios_min  = ENV["IOS_MIN"] || "17.0"
+
+MRuby::CrossBuild.new("ios-repl-catalyst") do |conf|
+  conf.toolchain :clang
+
+  # The gcc/clang toolchain adds -lm by default, but libm is part of libSystem
+  # on Apple platforms and the SDK marks it unavailable as a separate library.
+  # Remove it to avoid link failure.
+  conf.linker.libraries.delete("m")
+
+  conf.cc.command       = clang
+  conf.linker.command   = clang
+  conf.archiver.command = ar
+  conf.cc.host_command  = "clang"   # builds mrbc / compiler for the host
+
+  conf.cc.flags << "-target" << "arm64-apple-ios#{ios_min}-macabi"
+  conf.cc.flags << "-isysroot" << sdk_path
+
+  conf.cc.defines << "MRB_TICK_UNIT=4"
+  conf.cc.defines << "MRB_TIMESLICE_TICK_COUNT=3"
+  conf.cc.defines << "PICORB_ALLOC_ALIGN=8"
+  conf.cc.defines << "PICORB_ALLOC_ESTALLOC"
+  conf.cc.defines << "PICORB_PLATFORM_POSIX"   # iOS IS POSIX
+  conf.cc.defines << "PICORB_PLATFORM_DARWIN"  # ...and darwin (additive)
+  conf.cc.defines << "MRB_INT64"
+  conf.cc.defines << "MRB_NO_BOXING"
+  conf.cc.defines << "MRB_UTF8_STRING"
+
+  # iOS port selection: darwin first, posix fallback.
+  conf.ports :darwin, :posix
+
+  conf.picoruby
+
+  # minimum.gembox replacement without its host-only binaries (mruby-bin-mrbc /
+  # picoruby-bin-picoruby): a cross-build can't produce host-runnable binaries.
+  # The host mrbc tool is built by picoruby's build_mrbc_exec hook.
+  conf.gem core: "mruby-compiler"
+
+  # suppify-generated AOT mrbgem: registers a native top-level `bench_tick`
+  # (no require needed under PICORB_VM_MRUBY). The interpreted baseline is
+  # defined in Ruby in the repl seed so the two can be benchmarked side by side.
+  conf.gem File.expand_path("../examples/ios/repl/picoruby-bench_tick", __dir__)
+
+  # Hand-written native mrbgem: runs the same bench_tick recurrence on the
+  # GPU (Metal), via the PicoGPUBenchDarwin Swift package linked at app link
+  # time (project.yml). Kernel.gpu_bench_tick, require-free like bench_tick.
+  conf.gem File.expand_path("../examples/ios/repl/picoruby-gpu_bench", __dir__)
+
+  conf.gembox "mruby-posix"
+  conf.gembox "core"
+  conf.gembox "stdlib"
+  conf.gembox "shell"
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-machine-darwin", __dir__)
+  conf.gem gemdir: File.expand_path("../mrbgems/hal-console-darwin", __dir__)
+
+  # Perl in the REPL: picoruby-ppism from the sibling mruby_pl checkout
+  # (PPISM_DIR overrides). Its Racc runtime needs mruby-catch, named by path
+  # so it resolves to the vendored mruby's gem.
+  conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
+  conf.gem gemdir: ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+end
