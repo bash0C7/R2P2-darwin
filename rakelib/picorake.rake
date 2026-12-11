@@ -82,3 +82,15 @@ namespace :smoke do
     puts "smoke:picorake: ALL OK"
   end
 end
+
+namespace :ios do
+  namespace :repl do
+    desc "Observe the REPL app launched in Rake mode (--rake): the seed Rakefile's last task greets (env: OBSERVE_N, SIM_UDID)"
+    task :observe_rake do
+      app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
+                      "PicoRubyRunner", "ios:repl:build")
+      observe("repl-rake", app, "com.bash0c7.picoruby.PicoRubyRunner",
+              golden: "Rake: Hello, Kanagawa.pm!", launch_args: ["--rake"])
+    end
+  end
+end

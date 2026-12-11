@@ -9,9 +9,16 @@ R2P2-darwin の rake は `LANG=en_US.UTF-8 RBENV_VERSION=4.0.9 rake ...`、
 ## 現在地
 
 - ブランチ: `feat/picorake-ios`（base `fix/prism-vendor-include`）
-- 終わったタスク: T0
-- 次: T1
-- メモ: worktree では `rake setup` の後、`rake aot:regen` で `picoruby-bench_tick` を作る（gitignore の生成物）
+- 終わったタスク: T0〜T5（T5 は `rake ios:repl:build` が通った）。T7 の README（英・日）も書いた
+- 次: T6 の observe（`observe_rake` / `observe` / `observe_perl`）。`observe_rake` のタスクは足したが、
+  1回目はディスク満杯（ENOSPC）で `build/observe` を作れずに落ちたので、まだ確かめていない
+- 待ち: ディスクの空きが少ないので、iOS の Xcode / Simulator のビルドは aot-ios の作業線が iOS のビルドを
+  終えるまで止めている（2026-12-11 時点）
+- メモ:
+  - worktree では `rake setup` の後、`rake aot:regen` で `picoruby-bench_tick` を作る（gitignore の生成物）
+  - `rake setup` の clone が submodule の途中で切れると、中身が空の submodule が残る（`estalloc.h` not found）。
+    `git -C vendor/picoruby submodule update --init --recursive` の後、空のものを `git -C <submodule> reset --hard` で戻す
+  - `smoke:picorake` の CLI は `build/picoruby_repl_eval_picorake`（`/tmp` は他の checkout と取り合うので使わない）
 
 ## タスク
 

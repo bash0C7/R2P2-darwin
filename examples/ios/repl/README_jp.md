@@ -53,6 +53,10 @@ VM・Cブリッジ・ビルド設定はリポジトリのルート（`../../../b
 - `Sources/App.swift` — `@main`のエントリポイント。`WindowGroup`が1つ。
 - `Sources/ContentView.swift` — エディタ・Runボタン・出力ビュー。`repl_eval`を呼ぶ。
 - `Sources/PicoRubyRunner-Bridging-Header.h` — CブリッジをSwiftへ公開する。
+- `Sources/RakeSource.swift` — Rakefileを`PicorakeRepl`で走らせるRubyを組む
+  （[Rakefile（picorake）](#rakefilepicorake)を参照）。
+- `Resources/seed_rakefile.rb` — Rakeの画面の最初のRakefile。
+- `picoruby-picorake_repl/` — Rakeの画面の裏にあるexample専用gem。
 - `project.yml` — xcodegenのプロジェクト定義。ブリッジのソースをコンパイルし、
   `Vendor/lib`に配置された`libmruby.a`へ`-lmruby`でリンクする。
 - `aot-kernel/bench_tick.{rb,rbs}` — AOTカーネル。インタプリタのベースラインと
@@ -124,15 +128,44 @@ APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 
 ## 画面
 
-- 上の真ん中でRuby / Perlを切り替えます。Perlのときは右上のメニューで
+- 上の真ん中でRuby / Perl / Rakeを切り替えます。Perlのときは右上のメニューで
   パーサ（descent / racc / lrama）を選びます。切り替えると実行し直します。
 - Runは⌘Rでも押せます（iPadのハードウェアキーボードとMac）。
 - 結果は「Output」（プログラムが出したもの）と「Ruby」（PerlがなったRuby）に分けて
   出します。iPhoneでは欄の上の切り替えで、iPadとMacでは上下に並べて見せます。
   切り分けは`Ppism.demo`の`# Output` / `# Ruby (<parser>)`の行で行います
   （`Sources/DemoOutput.swift`、テストは`ruby test_demo_output.rb`）。
-- Outputの右上に、実行にかかった時間と成否（`parse error:`かVMが起動しないときは赤）を出します。
+- Outputの右上に、実行にかかった時間と成否（`parse error:`、`picorake aborted!`、VMが起動しないときは赤）を出します。
 - Rubyは折り返さず、横にスクロールします。
+
+## Rakefile（picorake）
+
+Rakeの画面は、Rakefileを[picorake](https://github.com/bash0C7/picorake)（PicoRubyで
+Rakefileを読むタスクランナー）で走らせます。エディタの上の欄は`picorake`のコマンド行の
+続きです（空なら`default`。`-n`、`-T`、`NAME=VALUE`、`task[arg,...]`はpicorakeのとおり）。
+Runすると、端末で打ったときのように出します。
+
+```
+$ picorake -T          descのあるタスクの一覧
+$ picorake -n 引数     タスクが走る順
+$ picorake 引数        実行
+```
+
+引数に`-T`か`-n`があるときは、そのコマンドだけを1回走らせます。
+`rake ios:repl:observe_rake`は`--rake`で起動し、この画面から始めます。
+
+- build_configは`picorake-cli`（と核のgem `picorake`）をGitHubから`checksum_hash`で
+  commitを固定して取り込みます。`picorake-spawn`と`picorake-bin`は入れません。
+  iOSのアプリはプロセスを起こせず、`picorake-bin`はcross buildでは作れないhostの実行ファイルを作るためです。
+- `sh`は`sh cannot run on iOS`で失敗し、picorakeは`picorake aborted!`で止まります。
+  Rubyで書いたタスクは動き、見本のように`Ppism.run`でPerlも動きます。
+- Rakefileは`<アプリのtmp>/picorake/Rakefile`に書かれ、picorakeはそのdirで走るので、
+  `file`タスクはそこで時刻を比べます。ファイルはRunをまたいで残るので、見本を2回Runすると
+  2回目は`hello.txt`を飛ばします。
+- `rake smoke:picorake`は、見本とほかのRakefileを、ホストの双子build
+  （`build_config/r2p2-picoruby-host-ppism.rb`）の同じ`repl_eval`で走らせます。
+  `rakelib/picorake_source.rb`は`RakeSource.swift`と同じRubyを組み、
+  `rakelib/test_picorake_source.rb`が両者の一致を確かめます。
 
 ## AOTネイティブカーネル
 
