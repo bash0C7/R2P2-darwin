@@ -88,6 +88,11 @@ struct ContentView: View {
     say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
     say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
+    // A Rakefile runs through picorake (PicorakeRepl): the app shows the
+    // described tasks, the run order, then the run. The seed ships as a
+    // resource so `rake smoke:picorake` checks the very same text on the host.
+    @State private var rakeSource: String = Self.seedRakefile
+    @State private var rakeArgs: String = ""
     // Perl AOT: the Perl compiled into the app (aot-kernel/fib.pl), shown as
     // read from the AOT gem; editing it could not change the native build.
     @State private var aotSource: String = ""
@@ -101,15 +106,23 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var editorFocused: Bool
 
-    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl", aot = "Perl AOT" }
+    enum Language: String, CaseIterable {
+        case ruby = "Ruby", perl = "Perl", aot = "Perl AOT", rake = "Rake"
+    }
     enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
 
-    // `--perl` / `--aot` start in Perl / Perl AOT and `--parser=<name>` picks
-    // the parser, so a launch from `simctl` can show those paths without a tap.
+    // `--perl` / `--aot` / `--rake` start in Perl / Perl AOT / Rake and
+    // `--parser=<name>` picks the parser, so a launch from `simctl` can show
+    // each path without a tap.
     private static var launchLanguage: Language {
         let args = CommandLine.arguments
+        if args.contains("--rake") { return .rake }
         if args.contains("--aot") { return .aot }
         return args.contains("--perl") ? .perl : .ruby
+    }
+    private static var seedRakefile: String {
+        Bundle.main.url(forResource: "seed_rakefile", withExtension: "rb")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     }
     private static var launchParser: String {
         let given = CommandLine.arguments
@@ -123,6 +136,7 @@ struct ContentView: View {
         case .ruby: $source
         case .perl: $perlSource
         case .aot: Binding(get: { aotSource }, set: { _ in })
+        case .rake: $rakeSource
         }
     }
     private var title: String {
@@ -130,6 +144,7 @@ struct ContentView: View {
         case .ruby: "PicoRuby Runner"
         case .perl: "Perl on PicoRuby"
         case .aot: "Perl AOT on PicoRuby"
+        case .rake: "picorake on PicoRuby"
         }
     }
     private var wide: Bool { sizeClass == .regular }
@@ -172,7 +187,7 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        if language != .ruby {
+        if language == .perl || language == .aot {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Parser", selection: $parser) {
@@ -219,6 +234,7 @@ struct ContentView: View {
             Text("\(editorText.wrappedValue.split(separator: "\n", omittingEmptySubsequences: false).count) lines")
                 .foregroundStyle(.secondary)
         } content: {
+            if language == .rake { rakeArgsField }
             TextEditor(text: editorText)
                 .font(code)
                 // Perl and Ruby both break on curly quotes and auto-caps.
@@ -228,6 +244,19 @@ struct ContentView: View {
                 .focused($editorFocused)
                 .padding(.horizontal, 8)
         }
+    }
+
+    // What follows `picorake` on the command line: empty runs `default`.
+    private var rakeArgsField: some View {
+        HStack(spacing: 6) {
+            Text("$ picorake").foregroundStyle(.secondary)
+            TextField("-n, talk:greet[iPhone], ...", text: $rakeArgs)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onSubmit { run() }
+        }
+        .font(code)
+        .padding(.horizontal)
     }
 
     private var outputCard: some View {
@@ -310,6 +339,8 @@ struct ContentView: View {
         case .ruby: PerlSource.straightenQuotes(source)
         case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
         case .aot: AotSource.compare(name: AotSource.name, parser: parser)
+        case .rake: RakeSource.wrap(PerlSource.straightenQuotes(rakeSource), dir: RakeSource.workDir,
+                                    args: PerlSource.straightenQuotes(rakeArgs))
         }
         let fetchAotSource = language == .aot && aotSource.isEmpty
         DispatchQueue.global(qos: .userInitiated).async {

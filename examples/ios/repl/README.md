@@ -54,6 +54,10 @@ The VM, the C bridge, and the build configs live at the repository root
 - `Sources/App.swift` — the `@main` entry point; one `WindowGroup`.
 - `Sources/ContentView.swift` — editor, Run button, output view; calls `repl_eval`.
 - `Sources/PicoRubyRunner-Bridging-Header.h` — exposes the C bridge to Swift.
+- `Sources/RakeSource.swift` — builds the Ruby that runs a Rakefile through
+  `PicorakeRepl` (see [Rakefile (picorake)](#rakefile-picorake)).
+- `Resources/seed_rakefile.rb` — the Rakefile the Rake pane starts with.
+- `picoruby-picorake_repl/` — the example gem behind the Rake pane.
 - `project.yml` — the xcodegen project: compiles the bridge sources and links
   `-lmruby` against the staged `libmruby.a` under `Vendor/lib`.
 - `aot-kernel/bench_tick.{rb,rbs}` — the AOT kernel: one source of truth for
@@ -129,8 +133,8 @@ Things that bite:
 
 ## The screen
 
-- Ruby / Perl / Perl AOT switches at the top centre; for Perl and Perl AOT, the
-  menu at the top right picks the parser (descent / racc / lrama). Switching
+- Ruby / Perl / Perl AOT / Rake switches at the top centre; for Perl and Perl AOT,
+  the menu at the top right picks the parser (descent / racc / lrama). Switching
   either runs again.
 - Run is also ⌘R (an iPad hardware keyboard, and the Mac).
 - The result is split into Output (what the program printed) and Ruby (what the
@@ -138,8 +142,39 @@ Things that bite:
   Mac. The split follows the `# Output` / `# Ruby (<parser>)` lines of
   `Ppism.demo` (`Sources/DemoOutput.swift`, tested by `ruby test_demo_output.rb`).
 - Output's header shows how long the run took and whether it failed (red for
-  `parse error:` or a VM that did not start).
+  `parse error:`, `picorake aborted!`, or a VM that did not start).
 - Ruby is not wrapped; it scrolls sideways.
+
+## Rakefile (picorake)
+
+The Rake pane runs a Rakefile with [picorake](https://github.com/bash0C7/picorake),
+a task runner for PicoRuby that reads Rakefiles. Above the editor is the rest of
+the `picorake` command line (empty runs `default`; `-n`, `-T`, `NAME=VALUE`
+and `task[arg,...]` work as in picorake). A Run prints what a terminal would:
+
+```
+$ picorake -T          the tasks that have a desc
+$ picorake -n ARGS     the order the tasks would run in
+$ picorake ARGS        the run
+```
+
+With `-T` or `-n` in the arguments, only that one command runs.
+`rake ios:repl:observe_rake` launches the app with `--rake` to start in this pane.
+
+- The build configs pull in `picorake-cli` (and its core gem `picorake`) from
+  GitHub, pinned with `checksum_hash`. `picorake-spawn` and `picorake-bin` are
+  left out: an iOS app cannot start processes, and `picorake-bin` builds a host
+  executable that a cross-build cannot produce.
+- `sh` fails with `sh cannot run on iOS` and picorake stops with
+  `picorake aborted!`. Tasks written in Ruby run, and so does Perl through
+  `Ppism.run`, as the seed shows.
+- The Rakefile is written to `<app tmp>/picorake/Rakefile` and picorake runs in
+  that directory, so `file` tasks compare times there. Files stay between Runs:
+  a second Run of the seed skips `hello.txt`.
+- `rake smoke:picorake` runs the seed and more Rakefiles through the same
+  `repl_eval` on the host twin build (`build_config/r2p2-picoruby-host-ppism.rb`).
+  `rakelib/picorake_source.rb` builds the same Ruby as `RakeSource.swift`, and
+  `rakelib/test_picorake_source.rb` checks the two agree.
 
 ## AOT native kernel
 
