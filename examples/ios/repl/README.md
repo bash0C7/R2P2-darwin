@@ -129,8 +129,9 @@ Things that bite:
 
 ## The screen
 
-- Ruby / Perl switches at the top centre; for Perl, the menu at the top right
-  picks the parser (descent / racc / lrama). Switching either runs again.
+- Ruby / Perl / Perl AOT switches at the top centre; for Perl and Perl AOT, the
+  menu at the top right picks the parser (descent / racc / lrama). Switching
+  either runs again.
 - Run is also ⌘R (an iPad hardware keyboard, and the Mac).
 - The result is split into Output (what the program printed) and Ruby (what the
   Perl became): one at a time behind a switch on iPhone, stacked on iPad and
@@ -177,6 +178,45 @@ SPINEL=/path/to/spinel/spinel SPINEL_LIB=/path/to/spinel/lib \
 config, so regenerate it before building. The full apply-and-embed procedure —
 including how to do this for a method of your own — is in the `aot-embed` skill
 (`.claude/skills/aot-embed/`).
+
+## Perl AOT
+
+A Perl program is turned into Ruby by ppism and into native code by spinel
+before the build, and compiled into the app. Perl AOT on the screen runs that
+Perl both through the interpreter (picoruby-ppism turns it into Ruby on the
+same VM) and as the AOT build, and shows the two outputs and times. When the
+outputs agree it prints `parity: OK`.
+
+```
+== ppism (interpreter, lrama) ==
+2178309
+time: 1.351s
+== ppism + spinel (AOT, native) ==
+2178309
+time: 0.173s
+parity: OK
+speedup: 7.8x
+```
+
+(numbers from `rake smoke:ppism_aot` on the Mac host)
+
+- The only source is `aot-kernel/fib.pl`. mruby_pl's `tools/aot.rb kernel`
+  writes `build/aot/ppism/repl/fib_pl.{rb,rbs}`, and suppify makes that into
+  `picoruby-fib_pl/` (a gitignored build product). `rake ios:repl:lib` (and
+  `device:lib`, `mac:lib`) makes it first.
+- The gem exports two methods: `fib_pl` runs the whole Perl program and returns
+  what it printed as a String, and `fib_pl_source` returns the Perl. The
+  interpreter is given `fib_pl_source`, so both sides always run the same Perl.
+- The editor shows that Perl read-only: editing it could not change the
+  native build.
+- Only Perl compiled in at build time is AOT, and only what spinel accepts.
+- `Sources/AotSource.swift` builds the Ruby the REPL sends (the same as
+  `rakelib/aot_source.rb`; tested by `ruby rakelib/test_aot_source.rb`).
+- Check it without a Simulator with `rake smoke:ppism_aot`, and on the
+  Simulator with `rake ios:repl:observe_aot` (launches with `--aot` and waits
+  for `parity: OK`). The `--aot` launch argument starts in Perl AOT.
+- It uses mruby_pl's `Ppism.capture` and `tools/aot.rb kernel`, so `PPISM_DIR`
+  must point at a mruby_pl that has them.
 
 ## What Ruby is available
 
