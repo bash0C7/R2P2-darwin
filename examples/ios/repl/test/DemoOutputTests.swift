@@ -39,6 +39,15 @@ struct DemoOutputTests {
         expect("a parse error is an error", bad.isError, true)
         expect("a parse error keeps its message", bad.output, "parse error: unexpected '}' at line 3\n")
 
+        let rake = DemoOutput.parse("$ picorake\nRuby: Hello from mruby\n")
+        expect("a Rakefile run is all output", rake.output, "$ picorake\nRuby: Hello from mruby\n")
+        expect("a Rakefile run that finishes is not an error", rake.isError, false)
+
+        let aborted = DemoOutput.parse("$ picorake -n\n** Execute (dry run) a\n\n$ picorake shell\npicorake aborted!\nsh cannot run on iOS\n")
+        expect("a failed Rakefile run is an error", aborted.isError, true)
+        expect("a failed Rakefile run keeps all its output", aborted.output,
+               "$ picorake -n\n** Execute (dry run) a\n\n$ picorake shell\npicorake aborted!\nsh cannot run on iOS\n")
+
         if failures > 0 {
             print("\(failures) failure(s)")
             exit(1)

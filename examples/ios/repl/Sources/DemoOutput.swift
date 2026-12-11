@@ -2,7 +2,8 @@ import Foundation
 
 // One run's text, split the way Ppism.demo prints it: the program's output
 // under "# Output", then the Ruby it became under "# Ruby (<parser>)".
-// A Ruby run has neither marker, so all of it is output.
+// A Ruby run has neither marker, so all of it is output; so does a Rakefile
+// run (PicorakeRepl), which fails when picorake prints "picorake aborted!".
 struct DemoOutput: Equatable {
     var output: String
     var ruby: String?
@@ -11,13 +12,16 @@ struct DemoOutput: Equatable {
 
     private static let outputMarker = "# Output\n"
     private static let rubyMarker = "# Ruby ("
+    private static let rakePrompt = "$ picorake"
+    private static let rakeAborted = "picorake aborted!\n"
 
     static func parse(_ raw: String) -> DemoOutput {
         if raw.hasPrefix("parse error:") {
             return DemoOutput(output: raw, ruby: nil, parser: nil, isError: true)
         }
         guard raw.hasPrefix(outputMarker) else {
-            return DemoOutput(output: raw, ruby: nil, parser: nil, isError: false)
+            let aborted = raw.hasPrefix(rakePrompt) && raw.contains(rakeAborted)
+            return DemoOutput(output: raw, ruby: nil, parser: nil, isError: aborted)
         }
         let body = raw.dropFirst(outputMarker.count)
         // The last marker, not the first: the program may print a line that
