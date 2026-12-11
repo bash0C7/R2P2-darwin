@@ -1,7 +1,6 @@
 require_relative "ppism_source"
 
 SMOKE_PPISM_CONFIG = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism.rb")
-PPISM_DIR = ENV["PPISM_DIR"] || File.expand_path("../mruby_pl/picoruby-ppism", ROOT)
 
 namespace :smoke do
   desc "Run mruby_pl's Perl fixtures through repl_eval on a host build with picoruby-ppism, against perl's output"

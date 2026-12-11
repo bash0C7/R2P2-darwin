@@ -9,6 +9,10 @@ PICORUBY_REPO = ENV["PICORUBY_REPO"] || "https://github.com/picoruby/picoruby.gi
 PICORUBY_REF  = ENV["PICORUBY_REF"]  || "master"
 PICORUBY_SRC  = File.join(ROOT, "vendor", "picoruby")
 BUILD_DIR     = File.join(ROOT, "build")
+# picoruby-ppism (Perl in the REPL) and its tools/aot.rb (Perl AOT kernels),
+# from the sibling mruby_pl checkout. Here, not in rakelib/ppism.rake, because
+# rakelib/aot.rake loads first and needs it too.
+PPISM_DIR     = ENV["PPISM_DIR"] || File.expand_path("../mruby_pl/picoruby-ppism", ROOT)
 
 def mruby_env(cfg)
   { "MRUBY_BUILD_DIR" => BUILD_DIR, "MRUBY_CONFIG" => File.absolute_path(cfg) }
