@@ -292,7 +292,10 @@ speedup: 7.8x
 The app also links mruby_pl's `picoruby-prism-ast` and `picoruby-ppism-r2p`.
 The Ruby→Perl screen turns the editor's Ruby into Perl on the device and shows
 that Perl beside what the Ruby itself prints — the same conversion as on the
-host's CRuby, giving the same Perl. The `--r2p` launch argument starts there.
+host's CRuby, giving the same Perl. The output's last line is the round trip:
+the Perl, turned back into Ruby by ppism and run, must print what the Ruby
+printed, and then reads `round trip (Perl -> ppism -> Ruby): OK` (the device has
+no perl, so this is how the Perl is checked there). The `--r2p` launch argument starts there.
 The Ruby screen can call it too.
 
 ```ruby

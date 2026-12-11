@@ -266,7 +266,9 @@ speedup: 7.8x
 
 アプリには、mruby_plの`picoruby-prism-ast`と`picoruby-ppism-r2p`も入っています。
 Ruby→Perlの画面は、エディタのRubyをこの端末の上でPerlに変換し、そのPerlと、Rubyを実行した出力を並べます
-（ホストのCRubyと同じ変換で、同じPerlが出ます）。起動引数`--r2p`でRuby→Perlから始まります。
+（ホストのCRubyと同じ変換で、同じPerlが出ます）。
+出力の最後の行は往復の結果です。変換したPerlをppismでRubyに戻して実行し、元のRubyと同じ出力なら
+`round trip (Perl -> ppism -> Ruby): OK`と出します（端末にperlは無いので、Perlの正しさはこれで確かめます）。起動引数`--r2p`でRuby→Perlから始まります。
 Rubyの画面からも呼べます。
 
 ```ruby

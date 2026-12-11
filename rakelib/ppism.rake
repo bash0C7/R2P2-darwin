@@ -114,13 +114,14 @@ namespace :ios do
       end
     end
 
-    desc "Observe the REPL app launched in Ruby→Perl mode (--r2p): the seed's Ruby converts and runs (env: OBSERVE_N, SIM_UDID)"
+    desc "Observe the REPL app launched in Ruby→Perl mode (--r2p): the seed's Ruby converts, and its Perl round-trips through ppism (env: OBSERVE_N, SIM_UDID)"
     task :observe_r2p do
       app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
                       "PicoRubyRunner", "ios:repl:build")
-      # Only the Ruby's own output has the sum; the Perl says "$total".
+      # Printed only when the Perl, run back through ppism, prints what the
+      # Ruby printed (Ppism::RubyToPerl.demo).
       observe("repl-r2p", app, "com.bash0c7.picoruby.PicoRubyRunner",
-              golden: "multiples of 3 up to 15 add up to 45", launch_args: ["--r2p"])
+              golden: "round trip (Perl -> ppism -> Ruby): OK", launch_args: ["--r2p"])
     end
 
     desc "Observe the REPL app launched in Perl AOT mode (--aot): interpreter vs ppism+spinel must agree (env: OBSERVE_N, SIM_UDID)"
