@@ -88,6 +88,11 @@ struct ContentView: View {
     say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
     say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
+    // A Rakefile runs through picorake (PicorakeRepl): the app shows the
+    // described tasks, the run order, then the run. The seed ships as a
+    // resource so `rake smoke:picorake` checks the very same text on the host.
+    @State private var rakeSource: String = Self.seedRakefile
+    @State private var rakeArgs: String = ""
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
     @State private var result = DemoOutput(output: "", ruby: nil, parser: nil, isError: false)
@@ -98,13 +103,18 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var editorFocused: Bool
 
-    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl" }
+    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl", rake = "Rake" }
     enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
 
-    // `--perl` starts in Perl and `--parser=<name>` picks the parser, so a
-    // launch from `simctl` can show the Perl path without a tap.
+    // `--perl` starts in Perl, `--rake` in Rake, and `--parser=<name>` picks
+    // the parser, so a launch from `simctl` can show either path without a tap.
     private static var launchLanguage: Language {
-        CommandLine.arguments.contains("--perl") ? .perl : .ruby
+        if CommandLine.arguments.contains("--rake") { return .rake }
+        return CommandLine.arguments.contains("--perl") ? .perl : .ruby
+    }
+    private static var seedRakefile: String {
+        Bundle.main.url(forResource: "seed_rakefile", withExtension: "rb")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     }
     private static var launchParser: String {
         let given = CommandLine.arguments
@@ -114,7 +124,18 @@ struct ContentView: View {
     }
 
     private var editorText: Binding<String> {
-        language == .perl ? $perlSource : $source
+        switch language {
+        case .ruby: $source
+        case .perl: $perlSource
+        case .rake: $rakeSource
+        }
+    }
+    private var title: String {
+        switch language {
+        case .ruby: "PicoRuby Runner"
+        case .perl: "Perl on PicoRuby"
+        case .rake: "picorake on PicoRuby"
+        }
     }
     private var wide: Bool { sizeClass == .regular }
     private var code: Font { .system(size: fontSize, design: .monospaced) }
@@ -139,7 +160,7 @@ struct ContentView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, wide ? 16 : 0)
-            .navigationTitle(language == .perl ? "Perl on PicoRuby" : "PicoRuby Runner")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
@@ -203,6 +224,7 @@ struct ContentView: View {
             Text("\(editorText.wrappedValue.split(separator: "\n", omittingEmptySubsequences: false).count) lines")
                 .foregroundStyle(.secondary)
         } content: {
+            if language == .rake { rakeArgsField }
             TextEditor(text: editorText)
                 .font(code)
                 // Perl and Ruby both break on curly quotes and auto-caps.
@@ -212,6 +234,19 @@ struct ContentView: View {
                 .focused($editorFocused)
                 .padding(.horizontal, 8)
         }
+    }
+
+    // What follows `picorake` on the command line: empty runs `default`.
+    private var rakeArgsField: some View {
+        HStack(spacing: 6) {
+            Text("$ picorake").foregroundStyle(.secondary)
+            TextField("-n, talk:greet[iPhone], ...", text: $rakeArgs)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onSubmit { run() }
+        }
+        .font(code)
+        .padding(.horizontal)
     }
 
     private var outputCard: some View {
@@ -290,9 +325,12 @@ struct ContentView: View {
         running = true
         shown = .output
         // Run picoruby on a background thread to avoid blocking SwiftUI layout.
-        let program = language == .perl
-            ? PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
-            : PerlSource.straightenQuotes(source)
+        let program = switch language {
+        case .ruby: PerlSource.straightenQuotes(source)
+        case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
+        case .rake: RakeSource.wrap(PerlSource.straightenQuotes(rakeSource), dir: RakeSource.workDir,
+                                    args: PerlSource.straightenQuotes(rakeArgs))
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let clock = ContinuousClock()
             let start = clock.now
