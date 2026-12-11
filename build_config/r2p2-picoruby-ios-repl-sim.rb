@@ -77,4 +77,12 @@ MRuby::CrossBuild.new("ios-repl-sim") do |conf|
   # so it resolves to the vendored mruby's gem.
   conf.gem gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/mruby-catch"
   conf.gem gemdir: ENV["PPISM_DIR"] || File.expand_path("../../mruby_pl/picoruby-ppism", __dir__)
+
+  # The REPL's Rakefile pane: picorake-cli (with its core gem), pinned to a
+  # picorake commit, and the example gem that runs it. Not picorake-spawn or
+  # picorake-bin: an iOS app cannot start processes, and picorake-bin builds a
+  # host executable a cross-build cannot produce.
+  conf.gem github: "bash0C7/picorake", path: "mrbgems/picorake-cli",
+           checksum_hash: "df6dc4d56640aa90e6ca6295e5bde727b4d4c202"
+  conf.gem File.expand_path("../examples/ios/repl/picoruby-picorake_repl", __dir__)
 end
