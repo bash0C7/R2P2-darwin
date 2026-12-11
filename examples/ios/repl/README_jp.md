@@ -128,8 +128,13 @@ APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 
 ## 画面
 
-- 上の真ん中でRuby / Perl / Perl AOT / Rakeを切り替えます。PerlとPerl AOTのときは右上のメニューで
-  パーサ（descent / racc / lrama）を選びます。切り替えると実行し直します。
+<img src="screenshots/iphone-perl.png" alt="iPhoneのPerl。プログラムの出力と、切り替えの裏に変換後のRuby" width="200"> <img src="screenshots/iphone-aot.png" alt="iPhoneのPerl AOT。fib(32)をインタプリタとネイティブで走らせて7.2倍" width="200"> <img src="screenshots/iphone-rake.png" alt="iPhoneのRake。アプリ内のRakefileのタスクをpicorakeが一覧する" width="200">
+
+<img src="screenshots/ipad-aot.png" alt="iPadのPerl AOT。左にエディタ、右に出力" width="500">
+
+- 上の真ん中でRuby / Perl / Perl AOT / Rakeを切り替えます。PerlとPerl AOTのときはパーサ
+  （descent / racc / lrama）のメニューが出ます。iPadとMacでは右上、iPhoneでは4つの言語で
+  上の幅が埋まるので、下のRunの隣です。切り替えると実行し直します。
 - Runは⌘Rでも押せます（iPadのハードウェアキーボードとMac）。
 - 結果は「Output」（プログラムが出したもの）と「Ruby」（PerlがなったRuby）に分けて
   出します。iPhoneでは欄の上の切り替えで、iPadとMacでは上下に並べて見せます。

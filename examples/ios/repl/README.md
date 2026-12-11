@@ -134,9 +134,14 @@ Things that bite:
 
 ## The screen
 
-- Ruby / Perl / Perl AOT / Rake switches at the top centre; for Perl and Perl AOT,
-  the menu at the top right picks the parser (descent / racc / lrama). Switching
-  either runs again.
+<img src="screenshots/iphone-perl.png" alt="Perl on iPhone: the program's output, with the Ruby it became behind the Ruby switch" width="200"> <img src="screenshots/iphone-aot.png" alt="Perl AOT on iPhone: fib(32) through the interpreter and natively, 7.2x" width="200"> <img src="screenshots/iphone-rake.png" alt="Rake on iPhone: picorake lists the tasks of the in-app Rakefile" width="200">
+
+<img src="screenshots/ipad-aot.png" alt="Perl AOT on iPad: the editor on the left, the output on the right" width="500">
+
+- Ruby / Perl / Perl AOT / Rake switches at the top centre. For Perl and Perl AOT,
+  the parser menu (descent / racc / lrama) sits at the top right on iPad and Mac,
+  and beside Run in the bottom bar on iPhone, where the four languages take the
+  top bar's width. Switching either runs again.
 - Run is also ⌘R (an iPad hardware keyboard, and the Mac).
 - The result is split into Output (what the program printed) and Ruby (what the
   Perl became): one at a time behind a switch on iPhone, stacked on iPad and

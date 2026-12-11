@@ -187,31 +187,41 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        if language == .perl || language == .aot {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Parser", selection: $parser) {
-                        ForEach(PerlSource.parsers, id: \.self) { Text($0) }
-                    }
-                } label: {
-                    // A toolbar shows a Label as its icon alone; the parser's name is the point.
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.triangle.branch")
-                        Text(parser)
-                    }
-                }
-            }
-        }
+        // On a phone the four languages take the top bar's width, so the
+        // parser sits in the bottom bar beside Run.
         if wide {
+            if usesParser {
+                ToolbarItem(placement: .topBarTrailing) { parserMenu }
+            }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) { runButton }
         } else {
+            if usesParser {
+                ToolbarItem(placement: .bottomBar) { parserMenu }
+                ToolbarSpacer(.fixed, placement: .bottomBar)
+            }
             ToolbarItem(placement: .bottomBar) { runButton }
         }
         // A Done button above the keyboard for explicit dismissal.
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
             Button("Done") { editorFocused = false }
+        }
+    }
+
+    private var usesParser: Bool { language == .perl || language == .aot }
+
+    private var parserMenu: some View {
+        Menu {
+            Picker("Parser", selection: $parser) {
+                ForEach(PerlSource.parsers, id: \.self) { Text($0) }
+            }
+        } label: {
+            // A toolbar shows a Label as its icon alone; the parser's name is the point.
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.branch")
+                Text(parser)
+            }
         }
     }
 
@@ -389,5 +399,8 @@ private struct Card<Header: View, Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 24))
+        // A ScrollView draws into the bottom bar's safe area (iOS 26), so a
+        // long output would run past the card under Run.
+        .clipShape(.rect(cornerRadius: 24))
     }
 }
