@@ -65,9 +65,9 @@ struct ContentView: View {
     end
     """
     // Perl runs through picoruby-ppism: it becomes Ruby source, which the same
-    // prism + mruby compiler turns into bytecode. The output shows that Ruby
-    // first, then what the program printed. Any of the three parsers gives
-    // the same tree, so switching them must not change the output.
+    // prism + mruby compiler turns into bytecode. The app shows what the
+    // program printed, then that Ruby. Any of the three parsers gives the
+    // same tree, so switching them must not change the output.
     @State private var perlSource: String = #"""
     # Perl 5.42 on PicoRuby: TIMTOWTDI
     use v5.40;
@@ -90,10 +90,16 @@ struct ContentView: View {
     """#
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
-    @State private var output: String = ""
+    @State private var result = DemoOutput(output: "", ruby: nil, parser: nil, isError: false)
+    @State private var elapsed: Duration?
+    @State private var running = false
+    @State private var shown: Pane = .output
+    @AppStorage(FontSize.key) private var fontSize: Double = FontSize.standard
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var editorFocused: Bool
 
     enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl" }
+    enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
 
     // `--perl` starts in Perl and `--parser=<name>` picks the parser, so a
     // launch from `simctl` can show the Perl path without a tap.
@@ -110,88 +116,223 @@ struct ContentView: View {
     private var editorText: Binding<String> {
         language == .perl ? $perlSource : $source
     }
+    private var wide: Bool { sizeClass == .regular }
+    private var code: Font { .system(size: fontSize, design: .monospaced) }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Language", selection: $language) {
-                    ForEach(Language.allCases, id: \.self) { Text($0.rawValue) }
+            Group {
+                if wide {
+                    HStack(alignment: .top, spacing: 16) {
+                        editorCard
+                        VStack(spacing: 16) {
+                            outputCard
+                            if let ruby = result.ruby { rubyCard(ruby) }
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        editorCard
+                        if let ruby = result.ruby, shown == .ruby { rubyCard(ruby) } else { outputCard }
+                    }
                 }
-                .pickerStyle(.segmented)
-                .padding([.horizontal, .top])
+            }
+            .padding(.horizontal)
+            .padding(.bottom, wide ? 16 : 0)
+            .navigationTitle(language == .perl ? "Perl on PicoRuby" : "PicoRuby Runner")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbar }
+        }
+        .onAppear { run() }
+        .onChange(of: language) { run() }
+        .onChange(of: parser) { run() }
+    }
 
-                if language == .perl {
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("Language", selection: $language) {
+                ForEach(Language.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        if language == .perl {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
                     Picker("Parser", selection: $parser) {
                         ForEach(PerlSource.parsers, id: \.self) { Text($0) }
                     }
-                    .pickerStyle(.segmented)
-                    .padding([.horizontal, .top])
-                }
-
-                TextEditor(text: editorText)
-                    .font(.system(.body, design: .monospaced))
-                    // Perl and Ruby both break on curly quotes and auto-caps.
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(height: 140)
-                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
-                    .padding([.horizontal, .top])
-                    .focused($editorFocused)
-
-                ScrollView {
-                    Text(output.isEmpty ? "—" : output)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .padding()
-                }
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
-                .padding()
-            }
-            .navigationTitle(language == .perl ? "Perl on PicoRuby" : "PicoRuby Runner")
-            // Tap outside the editor to dismiss the keyboard so the output is visible.
-            .contentShape(Rectangle())
-            .onTapGesture { editorFocused = false }
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Run") { run() }
-                        .buttonStyle(.glassProminent)
-                }
-                // A Done button above the keyboard for explicit dismissal.
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { editorFocused = false }
+                } label: {
+                    // A toolbar shows a Label as its icon alone; the parser's name is the point.
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.branch")
+                        Text(parser)
+                    }
                 }
             }
         }
-        .onAppear { run() }
+        if wide {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) { runButton }
+        } else {
+            ToolbarItem(placement: .bottomBar) { runButton }
+        }
+        // A Done button above the keyboard for explicit dismissal.
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { editorFocused = false }
+        }
+    }
+
+    private var runButton: some View {
+        Button { run() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "play.fill")
+                Text("Run")
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(running)
+    }
+
+    private var editorCard: some View {
+        Card {
+            Label(language.rawValue, systemImage: "chevron.left.forwardslash.chevron.right")
+            Spacer()
+            Text("\(editorText.wrappedValue.split(separator: "\n", omittingEmptySubsequences: false).count) lines")
+                .foregroundStyle(.secondary)
+        } content: {
+            TextEditor(text: editorText)
+                .font(code)
+                // Perl and Ruby both break on curly quotes and auto-caps.
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .scrollContentBackground(.hidden)
+                .focused($editorFocused)
+                .padding(.horizontal, 8)
+        }
+    }
+
+    private var outputCard: some View {
+        Card {
+            if result.ruby != nil && !wide {
+                paneSwitch
+            } else {
+                Label("Output", systemImage: "text.alignleft")
+            }
+            Spacer()
+            status
+        } content: {
+            ScrollView {
+                Text(outputText)
+                    .font(code)
+                    .foregroundStyle(result.output.isEmpty ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .padding(.horizontal)
+                    .padding(.bottom)
+            }
+        }
+    }
+
+    private func rubyCard(_ ruby: String) -> some View {
+        Card {
+            if wide {
+                Label("Ruby (\(result.parser ?? parser))", systemImage: "arrow.right.circle")
+            } else {
+                paneSwitch
+            }
+            Spacer()
+            Text("\(ruby.split(separator: "\n").count) lines").foregroundStyle(.secondary)
+        } content: {
+            // Code keeps its lines: wrapping a long Ruby line makes it read as two.
+            ScrollView([.horizontal, .vertical]) {
+                Text(ruby)
+                    .font(code)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .textSelection(.enabled)
+                    .padding(.horizontal)
+                    .padding(.bottom)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var paneSwitch: some View {
+        Picker("Pane", selection: $shown) {
+            ForEach(Pane.allCases, id: \.self) { Text($0.rawValue) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    private var outputText: String {
+        if running && result.output.isEmpty { return "Running…" }
+        return result.output.isEmpty ? "(no output)" : result.output
+    }
+
+    @ViewBuilder private var status: some View {
+        if running {
+            ProgressView().controlSize(.small)
+        } else if let elapsed {
+            Label(elapsed.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow)),
+                  systemImage: result.isError ? "xmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(result.isError ? .red : .green)
+                .labelStyle(.titleAndIcon)
+        }
     }
 
     private func run() {
+        guard !running else { return }
         // Dismiss the keyboard so the output area is visible after running.
         editorFocused = false
+        running = true
+        shown = .output
         // Run picoruby on a background thread to avoid blocking SwiftUI layout.
         let program = language == .perl
             ? PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
             : PerlSource.straightenQuotes(source)
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let cstr = repl_eval(program) else {
+            let clock = ContinuousClock()
+            let start = clock.now
+            let cstr = repl_eval(program)
+            let took = clock.now - start
+            let raw: String
+            if let cstr {
+                raw = String(cString: cstr)
+                free(cstr)
+            } else {
                 NSLog("[PicoRubyRunner] eval returned NULL")
-                DispatchQueue.main.async {
-                    self.output = "(VM failed to start)"
-                }
-                return
+                raw = "(VM failed to start)"
             }
-            let result = String(cString: cstr)
-            free(cstr)
             // NSLog goes to the unified log (visible via simctl spawn log stream)
-            NSLog("[PicoRubyRunner] output:\n%@", result)
-            print("[PicoRubyRunner] output:\n\(result)")
+            NSLog("[PicoRubyRunner] output:\n%@", raw)
+            print("[PicoRubyRunner] output:\n\(raw)")
             DispatchQueue.main.async {
-                self.output = result
+                var parsed = DemoOutput.parse(raw)
+                if cstr == nil { parsed.isError = true }
+                self.result = parsed
+                self.elapsed = took
+                self.running = false
             }
         }
+    }
+}
+
+// A titled panel: a header row over content that fills the rest.
+private struct Card<Header: View, Content: View>: View {
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { header }
+                .font(.subheadline.weight(.semibold))
+                .padding([.horizontal, .top])
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 24))
     }
 }

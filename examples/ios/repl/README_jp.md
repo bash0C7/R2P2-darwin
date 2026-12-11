@@ -42,7 +42,7 @@ ContentView（TextEditor + Run）
 
 エディタの初期値は、インタプリタのカーネル、そのAOTビルド、GPUカーネルを比較する
 ベンチマークのスニペットで、3つが一致すると`parity: ALL OK`を出力します。
-アプリはonAppear時にこれを1度実行するので、起動しただけで結果が出ており、
+アプリは起動時（と言語・パーサの切り替え時）にこれを実行するので、起動しただけで結果が出ており、
 `rake ios:repl:observe`は起動時のコンソール出力から`parity: ALL OK`を確認します。
 
 ## ファイル
@@ -82,6 +82,54 @@ Team IDに置き換えてください。詳細は
 ```sh
 rake ios:device:all
 ```
+
+### Mac（Designed for iPad）
+
+Apple SiliconのMacは、iPad用のビルドをそのまま動かせます。Mac用のtargetは足さず、
+iOSのappをXcodeの`My Mac (Designed for iPad)`で起動します。
+
+```sh
+rake ios:repl:mac:all   # device:lib -> gen -> mac:build
+```
+
+ビルドが通ったら、Xcodeでrun destinationを`My Mac (Designed for iPad)`にして
+Run（⌘R）します。Xcode MCPなら`XcodeSwitchRunDestination`で同じ先を選び、
+`RunProject`します。
+
+勘所:
+
+- **iphoneos（実機）のbuildです。** Simulator用ではなく実機用の`libmruby.a`をlinkします。
+  Simulator用とは`Vendor/lib/libmruby.a`を共有するので、Mac向けの後にSimulatorを
+  buildする前は`rake ios:repl:lib`を、逆は`rake ios:repl:device:lib`を通します。
+  どちらもarm64なので`lipo -info`では区別できません。objectの`LC_BUILD_VERSION`の
+  platformを見ます（`2`が実機、`7`がSimulator）:
+  `ar -x Vendor/lib/libmruby.a <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
+- **teamの署名が必須です。** XcodeのSettings → AccountsにApple IDが無いと
+  `No Accounts`で止まります。ad-hoc署名（`CODE_SIGN_IDENTITY=-`）は
+  `Ad Hoc code signing is not allowed with SDK 'iOS …'`で拒否されます。
+  `mac:build`は`-allowProvisioningDeviceRegistration`付きなので、初回にこのMacが
+  teamのdeviceとして登録されます。
+- **destinationはvariantで書きます。** `-showdestinations`が出す
+  `variant:Designed for [iPad,iPhone]`は`-destination`に渡すと角括弧で解釈に失敗します。
+  `platform=macOS,arch=arm64,variant=Designed for iPad`と書きます。
+- **画面はiPadの幅（regular）になります。** 左にエディタ、右に出力とRubyが並びます。
+  Macでは全体が縮小されて表示されるので、コードの文字はメニューバーの
+  View → Bigger Text（⌘+）/ Smaller Text（⌘-）/ Actual Size（⌘0）で変えます。
+  大きさは`@AppStorage`に残ります。
+- **`Sources/`にSwiftのfileを足したら`rake ios:repl:gen`をやり直します。**
+  xcodegenは生成時に`Sources/`を見るので、足しただけでは`cannot find … in scope`になります。
+
+## 画面
+
+- 上の真ん中でRuby / Perlを切り替えます。Perlのときは右上のメニューで
+  パーサ（descent / racc / lrama）を選びます。切り替えると実行し直します。
+- Runは⌘Rでも押せます（iPadのハードウェアキーボードとMac）。
+- 結果は「Output」（プログラムが出したもの）と「Ruby」（PerlがなったRuby）に分けて
+  出します。iPhoneでは欄の上の切り替えで、iPadとMacでは上下に並べて見せます。
+  切り分けは`Ppism.demo`の`# Output` / `# Ruby (<parser>)`の行で行います
+  （`Sources/DemoOutput.swift`、テストは`ruby test_demo_output.rb`）。
+- Outputの右上に、実行にかかった時間と成否（`parse error:`かVMが起動しないときは赤）を出します。
+- Rubyは折り返さず、横にスクロールします。
 
 ## AOTネイティブカーネル
 

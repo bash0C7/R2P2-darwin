@@ -42,7 +42,7 @@ ContentView (TextEditor + Run)
 
 The editor starts with a benchmark snippet that compares an interpreted kernel,
 its AOT build, and a GPU kernel, and prints `parity: ALL OK` when the three agree.
-The app runs it once on appear, so a fresh launch shows its result without a
+The app runs it on appear (and when the language or parser changes), so a fresh launch shows its result without a
 tap, and `rake ios:repl:observe` checks a launch's console output for
 `parity: ALL OK`.
 
@@ -83,6 +83,55 @@ Before the first on-device build, replace `DEVELOPMENT_TEAM: YOUR_TEAM_ID` in
 ```sh
 rake ios:device:all
 ```
+
+### Mac (Designed for iPad)
+
+An Apple silicon Mac runs the iPad build as is. There is no Mac target: the
+iOS app runs from Xcode's `My Mac (Designed for iPad)` destination.
+
+```sh
+rake ios:repl:mac:all   # device:lib -> gen -> mac:build
+```
+
+Then pick `My Mac (Designed for iPad)` as the run destination in Xcode and Run
+(⌘R); with the Xcode MCP, `XcodeSwitchRunDestination` to it and `RunProject`.
+
+Things that bite:
+
+- **It is an iphoneos (device) build.** It links the device `libmruby.a`, which
+  shares `Vendor/lib/libmruby.a` with the Simulator one: run `rake ios:repl:lib`
+  before the next Simulator build, and `rake ios:repl:device:lib` before the next
+  Mac one. Both are arm64, so `lipo -info` cannot tell them apart; read the
+  platform in an object's `LC_BUILD_VERSION` (`2` device, `7` Simulator):
+  `ar -x Vendor/lib/libmruby.a <obj>.o && otool -l <obj>.o | grep -A3 LC_BUILD_VERSION`
+- **It must be signed by a team.** With no Apple ID in Xcode → Settings →
+  Accounts it stops at `No Accounts`; ad-hoc signing (`CODE_SIGN_IDENTITY=-`) is
+  refused with `Ad Hoc code signing is not allowed with SDK 'iOS …'`. `mac:build`
+  passes `-allowProvisioningDeviceRegistration`, so the first build registers
+  this Mac as a device of the team.
+- **Name the destination by its variant.** `-showdestinations` prints
+  `variant:Designed for [iPad,iPhone]`, whose brackets `-destination` fails to
+  parse; write `platform=macOS,arch=arm64,variant=Designed for iPad`.
+- **The window has the iPad (regular) width.** The editor sits on the left,
+  output and Ruby on the right. The Mac scales the whole app down, so the code
+  size is in the menu bar: View → Bigger Text (⌘+) / Smaller Text (⌘-) /
+  Actual Size (⌘0), kept in `@AppStorage`.
+- **After adding a Swift file to `Sources/`, run `rake ios:repl:gen` again.**
+  xcodegen reads `Sources/` when it generates; until then the build fails
+  with `cannot find … in scope`.
+
+## The screen
+
+- Ruby / Perl switches at the top centre; for Perl, the menu at the top right
+  picks the parser (descent / racc / lrama). Switching either runs again.
+- Run is also ⌘R (an iPad hardware keyboard, and the Mac).
+- The result is split into Output (what the program printed) and Ruby (what the
+  Perl became): one at a time behind a switch on iPhone, stacked on iPad and
+  Mac. The split follows the `# Output` / `# Ruby (<parser>)` lines of
+  `Ppism.demo` (`Sources/DemoOutput.swift`, tested by `ruby test_demo_output.rb`).
+- Output's header shows how long the run took and whether it failed (red for
+  `parse error:` or a VM that did not start).
+- Ruby is not wrapped; it scrolls sideways.
 
 ## AOT native kernel
 

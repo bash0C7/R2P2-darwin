@@ -225,6 +225,17 @@ def device_build(proj, scheme, derived, archs:, platform: "iOS")
      "ARCHS=#{archs} -allowProvisioningUpdates#{registration} build"
 end
 
+# The iOS app on this Mac ("Designed for iPad"): an iphoneos arm64 build, so
+# it links the device libmruby.a, and it must be signed by a team: Xcode
+# rejects ad-hoc signing for the iOS SDK. The destination is spelled by its
+# variant; the bracketed name -showdestinations prints does not parse.
+def mac_ipad_build(proj, scheme, derived)
+  sh "xcodebuild -project #{proj.shellescape} -scheme #{scheme} " \
+     "-destination 'platform=macOS,arch=arm64,variant=Designed for iPad' " \
+     "-derivedDataPath #{derived.shellescape} " \
+     "-allowProvisioningUpdates -allowProvisioningDeviceRegistration build"
+end
+
 # Unsigned generic-device build: compiles and links the device app against
 # the device libmruby.a with no connected device and no signing identity, so
 # device-SDK-only breakage (an API the device SDK marks unavailable, a port
@@ -557,6 +568,20 @@ namespace :ios do
     task build: "ios:repl:device:build"
     task run: "ios:repl:device:run"
     task all: "ios:repl:device:all"
+  end
+
+  namespace :repl do
+    namespace :mac do
+      repl_dir = File.join(ROOT, "examples", "ios", "repl")
+      desc "Build the PicoRuby Runner for this Mac as an iPad app (Designed for iPad), signed; run it from Xcode's My Mac destination"
+      task :build do
+        mac_ipad_build(File.join(repl_dir, "PicoRubyRunner.xcodeproj"), "PicoRubyRunner",
+                       File.join(ROOT, "build", "ios-repl-mac"))
+      end
+
+      desc "Full Mac pipeline: device:lib -> gen -> mac:build (run ios:repl:lib before the next Simulator build)"
+      task all: ["ios:repl:device:lib", "ios:repl:gen", :build]
+    end
   end
 
   namespace :vperiph do
