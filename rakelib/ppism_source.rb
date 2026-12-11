@@ -3,10 +3,18 @@
 # interpolated or unescaped; only the terminator line must not occur in it.
 module PpismSource
   def self.wrap(perl, parser)
-    perl += "\n" unless perl.end_with?("\n")
-    term = "PPISM_PERL"
-    lines = perl.lines.map(&:chomp)
+    heredoc(perl, "PPISM_PERL") { |term| "Ppism.demo(<<'#{term}', :#{parser})" }
+  end
+
+  # Ruby -> Perl (picoruby-ppism-r2p): prints the Perl, then runs the Ruby.
+  def self.wrap_r2p(ruby)
+    heredoc(ruby, "R2P_RUBY") { |term| "Ppism::RubyToPerl.demo(<<'#{term}')" }
+  end
+
+  def self.heredoc(text, term)
+    text += "\n" unless text.end_with?("\n")
+    lines = text.lines.map(&:chomp)
     term += "_" while lines.include?(term)
-    "Ppism.demo(<<'#{term}', :#{parser})\n#{perl}#{term}\n"
+    "#{yield term}\n#{text}#{term}\n"
   end
 end

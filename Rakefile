@@ -85,7 +85,15 @@ end
 # its files are inputs the repo-file digest above cannot see.
 def external_gem_digests(cfg)
   return [] unless File.file?(cfg) && File.read(cfg).include?("picoruby-ppism")
-  ppism_source_files.map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
+  (ppism_source_files + r2p_gem_files).map { |f| "#{f} #{Digest::SHA256.file(f).hexdigest}" }
+end
+
+# picoruby-prism-ast and picoruby-ppism-r2p sit next to picoruby-ppism; the
+# Ruby that r2p compiles is lib/ppism/ruby_to_perl*, already in ppism_source_files.
+def r2p_gem_files
+  %w[picoruby-prism-ast picoruby-ppism-r2p]
+    .flat_map { |g| Dir.glob(File.join(File.dirname(PPISM_DIR), g, "**", "*")) }
+    .select { |f| File.file?(f) }.sort
 end
 
 # The gem dir holds only the C parser and mrbgem.rake; the Ruby it compiles
