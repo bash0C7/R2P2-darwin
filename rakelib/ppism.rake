@@ -43,13 +43,24 @@ namespace :smoke do
   end
 end
 
+def capture_stdout
+  require "stringio"
+  saved = $stdout
+  $stdout = StringIO.new
+  yield
+  $stdout.string
+ensure
+  $stdout = saved
+end
+
 namespace :smoke do
-  desc "Convert mruby_pl's Ruby demos to Perl through repl_eval (picoruby-ppism-r2p) on the host twin of the iOS REPL build, against CRuby's Perl (env: PPISM_DIR)"
+  desc "Run mruby_pl's Ruby demos through Ppism::RubyToPerl.demo and repl_eval (picoruby-ppism-r2p) on the host twin of the iOS REPL build: the Perl and the output must be CRuby's (env: PPISM_DIR)"
   task r2p: :setup do
     host_mruby_build(host_env(SMOKE_PPISM_CONFIG), SMOKE_PPISM_CONFIG)
     cli = "/tmp/picoruby_repl_eval_ppism"
     link_bridge(SMOKE_PPISM_CONFIG, "repl_eval_cli.c", cli)
-    # CRuby's Perl is the answer key; mruby_pl's own tests check it against perl.
+    # CRuby's demo is the answer key: its Perl (mruby_pl's own tests check it
+    # against perl) and the Ruby's own output.
     require File.expand_path("../lib/ppism/ruby_to_perl", PPISM_DIR)
 
     run = lambda do |ruby|
@@ -63,7 +74,7 @@ namespace :smoke do
     failures = []
     fixtures.each do |rb|
       src = File.read(rb)
-      expected = Ppism::RubyToPerl.convert(src)
+      expected = capture_stdout { Ppism::RubyToPerl.demo(src) }
       got = run.call(PpismSource.wrap_r2p(src))
       ok = got == expected
       failures << File.basename(rb) unless ok
@@ -101,6 +112,15 @@ namespace :ios do
                 golden: "There's more than 1 way to do it",
                 launch_args: ["--perl", "--parser=#{parser}"])
       end
+    end
+
+    desc "Observe the REPL app launched in Ruby→Perl mode (--r2p): the seed's Ruby converts and runs (env: OBSERVE_N, SIM_UDID)"
+    task :observe_r2p do
+      app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
+                      "PicoRubyRunner", "ios:repl:build")
+      # Only the Ruby's own output has the sum; the Perl says "$total".
+      observe("repl-r2p", app, "com.bash0c7.picoruby.PicoRubyRunner",
+              golden: "multiples of 3 up to 15 add up to 45", launch_args: ["--r2p"])
     end
 
     desc "Observe the REPL app launched in Perl AOT mode (--aot): interpreter vs ppism+spinel must agree (env: OBSERVE_N, SIM_UDID)"

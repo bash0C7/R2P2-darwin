@@ -6,9 +6,9 @@ module PpismSource
     heredoc(perl, "PPISM_PERL") { |term| "Ppism.demo(<<'#{term}', :#{parser})" }
   end
 
-  # Ruby -> Perl (picoruby-ppism-r2p): prints the Perl for the Ruby source.
+  # Ruby -> Perl (picoruby-ppism-r2p): prints the Perl, then runs the Ruby.
   def self.wrap_r2p(ruby)
-    heredoc(ruby, "R2P_RUBY") { |term| "print Ppism::RubyToPerl.convert(<<'#{term}')" }
+    heredoc(ruby, "R2P_RUBY") { |term| "Ppism::RubyToPerl.demo(<<'#{term}')" }
   end
 
   def self.heredoc(text, term)

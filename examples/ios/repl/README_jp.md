@@ -128,19 +128,21 @@ APP_LAUNCH_ARGS=--perl rake ios:repl:mac:run  # Perlで起動
 
 ## 画面
 
-<img src="screenshots/iphone-perl.png" alt="iPhoneのPerl。プログラムの出力と、切り替えの裏に変換後のRuby" width="200"> <img src="screenshots/iphone-aot.png" alt="iPhoneのPerl AOT。fib(32)をインタプリタとネイティブで走らせて7.2倍" width="200"> <img src="screenshots/iphone-rake.png" alt="iPhoneのRake。アプリ内のRakefileのタスクをpicorakeが一覧する" width="200">
+<img src="screenshots/iphone-perl.png" alt="iPhoneのPerl。プログラムの出力と、切り替えの裏に変換後のRuby" width="200"> <img src="screenshots/iphone-aot.png" alt="iPhoneのPerl AOT。fib(32)をインタプリタとネイティブで走らせて7.2倍" width="200"> <img src="screenshots/iphone-rake.png" alt="iPhoneのRake。アプリ内のRakefileのタスクをpicorakeが一覧する" width="200"> <img src="screenshots/iphone-r2p.png" alt="iPhoneのRuby→Perl。この端末で変換して、Rubyを実行した出力を出す" width="200">
 
 <img src="screenshots/ipad-aot.png" alt="iPadのPerl AOT。左にエディタ、右に出力" width="500">
 
-- 上の真ん中でRuby / Perl / Perl AOT / Rakeを切り替えます。PerlとPerl AOTのときはパーサ
-  （descent / racc / lrama）のメニューが出ます。iPadとMacでは右上、iPhoneでは4つの言語で
-  上の幅が埋まるので、下のRunの隣です。切り替えると実行し直します。
+<img src="screenshots/ipad-r2p.png" alt="iPadのRuby→Perl。エディタ、出力、変換したPerlを並べる" width="500">
+
+- 上の真ん中でRuby / Perl / Perl AOT / Ruby→Perl / Rakeを切り替えます。PerlとPerl AOTのときはパーサ
+  （descent / racc / lrama）のメニューが出ます。iPadとMacでは右上、iPhoneでは5つの言語で
+  上の幅が埋まるので、下のRunの隣です（iPhoneではPerl AOTを「AOT」、Ruby→Perlを「→Perl」と短く出します）。切り替えると実行し直します。
 - Runは⌘Rでも押せます（iPadのハードウェアキーボードとMac）。
-- 結果は「Output」（プログラムが出したもの）と「Ruby」（PerlがなったRuby）に分けて
-  出します。iPhoneでは欄の上の切り替えで、iPadとMacでは上下に並べて見せます。
-  切り分けは`Ppism.demo`の`# Output` / `# Ruby (<parser>)`の行で行います
-  （`Sources/DemoOutput.swift`、テストは`ruby test_demo_output.rb`）。
-- Outputの右上に、実行にかかった時間と成否（`parse error:`、`picorake aborted!`、VMが起動しないときは赤）を出します。
+- 結果は「Output」（プログラムが出したもの）と、変換後のコード（PerlならなったRuby、
+  Ruby→PerlならなったPerl）に分けて出します。iPhoneでは欄の上の切り替えで、iPadとMacでは上下に並べて見せます。
+  切り分けは`Ppism.demo`の`# Output` / `# Ruby (<parser>)`の行と、`Ppism::RubyToPerl.demo`の
+  `# Perl (ruby_to_perl)` / `# Output`の行で行います（`Sources/DemoOutput.swift`、テストは`ruby test_demo_output.rb`）。
+- Outputの右上に、実行にかかった時間と成否（`parse error:`、`not converted:`、`picorake aborted!`、VMが起動しないときは赤）を出します。
 - Rubyは折り返さず、横にスクロールします。
 
 ## Rakefile（picorake）
@@ -253,7 +255,9 @@ speedup: 7.8x
 ## Ruby → Perl
 
 アプリには、mruby_plの`picoruby-prism-ast`と`picoruby-ppism-r2p`も入っています。
-Rubyの画面で、RubyをPerlのソースに変換できます（ホストのCRubyと同じ変換で、同じPerlが出ます）。
+Ruby→Perlの画面は、エディタのRubyをこの端末の上でPerlに変換し、そのPerlと、Rubyを実行した出力を並べます
+（ホストのCRubyと同じ変換で、同じPerlが出ます）。起動引数`--r2p`でRuby→Perlから始まります。
+Rubyの画面からも呼べます。
 
 ```ruby
 puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
@@ -261,8 +265,9 @@ Prism.parse("1 + 2").value.statements.body[0].name   # => :+（prismの木）
 ```
 
 - `Prism.parse`は、PicoRubyのコンパイラが使っているprismの木を、CRubyのprism gemと同じクラスで返します。
-- Simulatorを使わずに確かめるには`rake smoke:r2p`。mruby_plの`test/r2p/fixtures/*.rb`をrepl_evalで変換し、
-  CRubyの変換と同じPerlになるかを比べます。estalloc（iOSと同じ）で、木が使うメモリも表示します
+- Simulatorを使わずに確かめるには`rake smoke:r2p`。mruby_plの`test/r2p/fixtures/*.rb`を
+  `Ppism::RubyToPerl.demo`でrepl_evalに通し、PerlとRubyの出力がCRubyと同じになるかを比べます。
+  Simulatorでは`rake ios:repl:observe_r2p`。estalloc（iOSと同じ）で、木が使うメモリも表示します
   （431バイトのRubyで約15KB）。
 - gemはどちらも`PPISM_DIR`の隣（mruby_plのチェックアウト）から組み込みます。
 

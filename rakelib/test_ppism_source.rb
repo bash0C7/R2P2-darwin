@@ -37,7 +37,7 @@ class TestR2PSource < Minitest::Test
     captured = nil
     Object.const_set(:Ppism, Module.new) unless defined?(::Ppism)
     ::Ppism.const_set(:RubyToPerl, Module.new) unless defined?(::Ppism::RubyToPerl)
-    ::Ppism::RubyToPerl.define_singleton_method(:convert) { |src| captured = src; "" }
+    ::Ppism::RubyToPerl.define_singleton_method(:demo) { |src| captured = src }
     eval(PpismSource.wrap_r2p(ruby), binding)
     captured
   end
@@ -78,6 +78,27 @@ class TestPerlSourceSwift < Minitest::Test
       assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
       got = JSON.parse(IO.popen([exe, cases_json], &:read))
       assert_equal CASES.map { |c| PpismSource.wrap(c, :racc) }, got
+    end
+  end
+
+  def test_swift_ruby_to_perl_wrapper_matches_ruby_wrapper
+    require "tmpdir"
+    require "json"
+    Dir.mktmpdir do |dir|
+      main = File.join(dir, "main.swift")
+      cases_json = File.join(dir, "cases.json")
+      File.write(cases_json, (CASES + ["R2P_RUBY\nR2P_RUBY_\n"]).to_json)
+      File.write(main, <<~SWIFT)
+        import Foundation
+        let data = FileManager.default.contents(atPath: CommandLine.arguments[1])!
+        let cases = try! JSONSerialization.jsonObject(with: data) as! [String]
+        let out = cases.map { PerlSource.wrapRubyToPerl($0) }
+        FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: out))
+      SWIFT
+      exe = File.join(dir, "wrap")
+      assert system("xcrun", "swiftc", "-o", exe, SWIFT, main), "swiftc failed"
+      got = JSON.parse(IO.popen([exe, cases_json], &:read))
+      assert_equal (CASES + ["R2P_RUBY\nR2P_RUBY_\n"]).map { |c| PpismSource.wrap_r2p(c) }, got
     end
   end
 end

@@ -19,17 +19,29 @@ struct DemoOutputTests {
     static func main() {
         let perl = DemoOutput.parse("# Output\ncount = 42\nperl: 3\n# Ruby (lrama)\n$b = nil;\nputs 1\n")
         expect("perl output is the program's output only", perl.output, "count = 42\nperl: 3\n")
-        expect("perl ruby is the translated code", perl.ruby, "$b = nil;\nputs 1\n")
+        expect("perl ruby is the translated code", perl.code, "$b = nil;\nputs 1\n")
         expect("perl parser is named", perl.parser, "lrama")
         expect("perl run is not an error", perl.isError, false)
+        expect("perl run's code is Ruby", perl.codeLanguage, "Ruby" as String?)
+
+        let r2p = DemoOutput.parse("# Perl (ruby_to_perl)\nuse strict;\nprint 1;\n# Output\n1\n# Output\n")
+        expect("ruby to perl code is the Perl", r2p.code, "use strict;\nprint 1;\n")
+        expect("ruby to perl code is named Perl", r2p.codeLanguage, "Perl" as String?)
+        expect("ruby to perl names its converter", r2p.parser, "ruby_to_perl" as String?)
+        expect("ruby to perl output runs to the end, marker lines and all", r2p.output, "1\n# Output\n")
+        expect("ruby to perl run is not an error", r2p.isError, false)
+
+        let notConverted = DemoOutput.parse("not converted: line 1: class is not supported\n")
+        expect("what cannot be converted is an error", notConverted.isError, true)
+        expect("it keeps its message", notConverted.output, "not converted: line 1: class is not supported\n")
 
         let ruby = DemoOutput.parse("== parity ==\nparity: ALL OK\n")
         expect("plain Ruby output is kept whole", ruby.output, "== parity ==\nparity: ALL OK\n")
-        expect("plain Ruby has no translation", ruby.ruby, nil as String?)
+        expect("plain Ruby has no translation", ruby.code, nil as String?)
 
         let silent = DemoOutput.parse("# Output\n# Ruby (racc)\nputs 1\n")
         expect("a program that prints nothing has empty output", silent.output, "")
-        expect("its Ruby is still shown", silent.ruby, "puts 1\n")
+        expect("its Ruby is still shown", silent.code, "puts 1\n")
 
         let echo = DemoOutput.parse("# Output\n# Ruby (fake)\n# Ruby (descent)\nx = 1\n")
         expect("a printed marker line stays in the output", echo.output, "# Ruby (fake)\n")

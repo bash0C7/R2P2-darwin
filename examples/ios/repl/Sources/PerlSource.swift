@@ -9,12 +9,22 @@ enum PerlSource {
     static let parsers = ["descent", "racc", "lrama"]
 
     static func wrap(_ perl: String, parser: String) -> String {
-        var src = perl
+        heredoc(perl, terminator: "PPISM_PERL") { "Ppism.demo(<<'\($0)', :\(parser))" }
+    }
+
+    // Ruby -> Perl through picoruby-ppism-r2p: prints the Perl, then runs
+    // the Ruby. Mirrors PpismSource.wrap_r2p.
+    static func wrapRubyToPerl(_ ruby: String) -> String {
+        heredoc(ruby, terminator: "R2P_RUBY") { "Ppism::RubyToPerl.demo(<<'\($0)')" }
+    }
+
+    private static func heredoc(_ text: String, terminator: String, call: (String) -> String) -> String {
+        var src = text
         if !src.hasSuffix("\n") { src += "\n" }
         let lines = Set(src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
-        var term = "PPISM_PERL"
+        var term = terminator
         while lines.contains(term) { term += "_" }
-        return "Ppism.demo(<<'\(term)', :\(parser))\n\(src)\(term)\n"
+        return "\(call(term))\n\(src)\(term)\n"
     }
 
     // The iOS keyboard types curly quotes by default, which neither Perl nor

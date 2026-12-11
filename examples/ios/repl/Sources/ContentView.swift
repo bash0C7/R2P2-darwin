@@ -88,6 +88,28 @@ struct ContentView: View {
     say join " ", map { $_ % 15 ? $_ % 5 ? $_ % 3 ? $_ : "Fizz" : "Buzz" : "FizzBuzz" } 1 .. 15;
     say "There's more than ", scalar(my @w = qw(Perl Ruby)) - 1, " way to do it";
     """#
+    // Ruby -> Perl runs through picoruby-ppism-r2p: Ppism::RubyToPerl turns
+    // the Ruby into Perl on the device (prism's tree, from picoruby-prism-ast),
+    // and the app shows that Perl beside what the Ruby itself prints.
+    @State private var r2pSource: String = #"""
+    # Ruby -> Perl, converted on this device
+    def fib(n)
+      n < 2 ? n : fib(n - 1) + fib(n - 2)
+    end
+    puts (0..10).map { |i| fib(i) }.join(" ")
+
+    votes = Hash.new(0)
+    %w[perl ruby perl perl ruby].each { |w| votes[w] += 1 }
+    votes.each { |lang, n| puts "#{lang}: #{n}" }
+
+    total = 0
+    1.upto(15) do |i|
+      next if i % 3 != 0
+      total += i
+    end
+    puts "multiples of 3 up to 15 add up to #{total}"
+    puts "Kanagawa.pm 2027-02-06".split("-").first.upcase
+    """#
     // A Rakefile runs through picorake (PicorakeRepl): the app shows the
     // described tasks, the run order, then the run. The seed ships as a
     // resource so `rake smoke:picorake` checks the very same text on the host.
@@ -98,7 +120,7 @@ struct ContentView: View {
     @State private var aotSource: String = ""
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
-    @State private var result = DemoOutput(output: "", ruby: nil, parser: nil, isError: false)
+    @State private var result = DemoOutput.empty
     @State private var elapsed: Duration?
     @State private var running = false
     @State private var shown: Pane = .output
@@ -107,17 +129,28 @@ struct ContentView: View {
     @FocusState private var editorFocused: Bool
 
     enum Language: String, CaseIterable {
-        case ruby = "Ruby", perl = "Perl", aot = "Perl AOT", rake = "Rake"
-    }
-    enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
+        case ruby = "Ruby", perl = "Perl", aot = "Perl AOT", r2p = "Ruby→Perl", rake = "Rake"
 
-    // `--perl` / `--aot` / `--rake` start in Perl / Perl AOT / Rake and
+        // A phone's top bar fits five languages only with the two long names cut.
+        var shortName: String {
+            switch self {
+            case .aot: "AOT"
+            case .r2p: "→Perl"
+            default: rawValue
+            }
+        }
+    }
+    enum Pane: CaseIterable { case output, code }
+
+    // `--perl` / `--aot` / `--r2p` / `--rake` start in Perl / Perl AOT /
+    // Ruby→Perl / Rake and
     // `--parser=<name>` picks the parser, so a launch from `simctl` can show
     // each path without a tap.
     private static var launchLanguage: Language {
         let args = CommandLine.arguments
         if args.contains("--rake") { return .rake }
         if args.contains("--aot") { return .aot }
+        if args.contains("--r2p") { return .r2p }
         return args.contains("--perl") ? .perl : .ruby
     }
     private static var seedRakefile: String {
@@ -136,6 +169,7 @@ struct ContentView: View {
         case .ruby: $source
         case .perl: $perlSource
         case .aot: Binding(get: { aotSource }, set: { _ in })
+        case .r2p: $r2pSource
         case .rake: $rakeSource
         }
     }
@@ -144,6 +178,7 @@ struct ContentView: View {
         case .ruby: "PicoRuby Runner"
         case .perl: "Perl on PicoRuby"
         case .aot: "Perl AOT on PicoRuby"
+        case .r2p: "Ruby → Perl on PicoRuby"
         case .rake: "picorake on PicoRuby"
         }
     }
@@ -158,13 +193,13 @@ struct ContentView: View {
                         editorCard
                         VStack(spacing: 16) {
                             outputCard
-                            if let ruby = result.ruby { rubyCard(ruby) }
+                            if let translated = result.code { codeCard(translated) }
                         }
                     }
                 } else {
                     VStack(spacing: 12) {
                         editorCard
-                        if let ruby = result.ruby, shown == .ruby { rubyCard(ruby) } else { outputCard }
+                        if let translated = result.code, shown == .code { codeCard(translated) } else { outputCard }
                     }
                 }
             }
@@ -182,12 +217,12 @@ struct ContentView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Picker("Language", selection: $language) {
-                ForEach(Language.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(Language.allCases, id: \.self) { Text(wide ? $0.rawValue : $0.shortName) }
             }
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        // On a phone the four languages take the top bar's width, so the
+        // On a phone the five languages take the top bar's width, so the
         // parser sits in the bottom bar beside Run.
         if wide {
             if usesParser {
@@ -271,7 +306,7 @@ struct ContentView: View {
 
     private var outputCard: some View {
         Card {
-            if result.ruby != nil && !wide {
+            if result.code != nil && !wide {
                 paneSwitch
             } else {
                 Label("Output", systemImage: "text.alignleft")
@@ -291,19 +326,19 @@ struct ContentView: View {
         }
     }
 
-    private func rubyCard(_ ruby: String) -> some View {
+    private func codeCard(_ translated: String) -> some View {
         Card {
             if wide {
-                Label("Ruby (\(result.parser ?? parser))", systemImage: "arrow.right.circle")
+                Label("\(codeName) (\(result.parser ?? parser))", systemImage: "arrow.right.circle")
             } else {
                 paneSwitch
             }
             Spacer()
-            Text("\(ruby.split(separator: "\n").count) lines").foregroundStyle(.secondary)
+            Text("\(translated.split(separator: "\n").count) lines").foregroundStyle(.secondary)
         } content: {
-            // Code keeps its lines: wrapping a long Ruby line makes it read as two.
+            // Code keeps its lines: wrapping a long line makes it read as two.
             ScrollView([.horizontal, .vertical]) {
-                Text(ruby)
+                Text(translated)
                     .font(code)
                     .fixedSize(horizontal: true, vertical: false)
                     .textSelection(.enabled)
@@ -316,11 +351,14 @@ struct ContentView: View {
 
     private var paneSwitch: some View {
         Picker("Pane", selection: $shown) {
-            ForEach(Pane.allCases, id: \.self) { Text($0.rawValue) }
+            ForEach(Pane.allCases, id: \.self) { Text($0 == .output ? "Output" : codeName) }
         }
         .pickerStyle(.segmented)
         .fixedSize()
     }
+
+    // What the translated code is: Ruby for Perl, Perl for Ruby→Perl.
+    private var codeName: String { result.codeLanguage ?? "Ruby" }
 
     private var outputText: String {
         if running && result.output.isEmpty { return "Running…" }
@@ -349,6 +387,7 @@ struct ContentView: View {
         case .ruby: PerlSource.straightenQuotes(source)
         case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
         case .aot: AotSource.compare(name: AotSource.name, parser: parser)
+        case .r2p: PerlSource.wrapRubyToPerl(PerlSource.straightenQuotes(r2pSource))
         case .rake: RakeSource.wrap(PerlSource.straightenQuotes(rakeSource), dir: RakeSource.workDir,
                                     args: PerlSource.straightenQuotes(rakeArgs))
         }

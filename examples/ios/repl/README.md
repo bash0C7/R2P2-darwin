@@ -134,21 +134,26 @@ Things that bite:
 
 ## The screen
 
-<img src="screenshots/iphone-perl.png" alt="Perl on iPhone: the program's output, with the Ruby it became behind the Ruby switch" width="200"> <img src="screenshots/iphone-aot.png" alt="Perl AOT on iPhone: fib(32) through the interpreter and natively, 7.2x" width="200"> <img src="screenshots/iphone-rake.png" alt="Rake on iPhone: picorake lists the tasks of the in-app Rakefile" width="200">
+<img src="screenshots/iphone-perl.png" alt="Perl on iPhone: the program's output, with the Ruby it became behind the Ruby switch" width="200"> <img src="screenshots/iphone-aot.png" alt="Perl AOT on iPhone: fib(32) through the interpreter and natively, 7.2x" width="200"> <img src="screenshots/iphone-rake.png" alt="Rake on iPhone: picorake lists the tasks of the in-app Rakefile" width="200"> <img src="screenshots/iphone-r2p.png" alt="Ruby→Perl on iPhone: converted on the device, with the Ruby's own output" width="200">
 
 <img src="screenshots/ipad-aot.png" alt="Perl AOT on iPad: the editor on the left, the output on the right" width="500">
 
-- Ruby / Perl / Perl AOT / Rake switches at the top centre. For Perl and Perl AOT,
-  the parser menu (descent / racc / lrama) sits at the top right on iPad and Mac,
-  and beside Run in the bottom bar on iPhone, where the four languages take the
-  top bar's width. Switching either runs again.
+<img src="screenshots/ipad-r2p.png" alt="Ruby→Perl on iPad: the editor, the output, and the Perl it became" width="500">
+
+- Ruby / Perl / Perl AOT / Ruby→Perl / Rake switches at the top centre. For Perl
+  and Perl AOT, the parser menu (descent / racc / lrama) sits at the top right on
+  iPad and Mac, and beside Run in the bottom bar on iPhone, where the five
+  languages take the top bar's width (there Perl AOT reads "AOT" and Ruby→Perl
+  "→Perl"). Switching either runs again.
 - Run is also ⌘R (an iPad hardware keyboard, and the Mac).
-- The result is split into Output (what the program printed) and Ruby (what the
-  Perl became): one at a time behind a switch on iPhone, stacked on iPad and
-  Mac. The split follows the `# Output` / `# Ruby (<parser>)` lines of
-  `Ppism.demo` (`Sources/DemoOutput.swift`, tested by `ruby test_demo_output.rb`).
+- The result is split into Output (what the program printed) and the code it
+  was translated to (the Ruby a Perl program became, or the Perl a Ruby program
+  became): one at a time behind a switch on iPhone, stacked on iPad and Mac. The
+  split follows the `# Output` / `# Ruby (<parser>)` lines of `Ppism.demo` and
+  the `# Perl (ruby_to_perl)` / `# Output` lines of `Ppism::RubyToPerl.demo`
+  (`Sources/DemoOutput.swift`, tested by `ruby test_demo_output.rb`).
 - Output's header shows how long the run took and whether it failed (red for
-  `parse error:`, `picorake aborted!`, or a VM that did not start).
+  `parse error:`, `not converted:`, `picorake aborted!`, or a VM that did not start).
 - Ruby is not wrapped; it scrolls sideways.
 
 ## Rakefile (picorake)
@@ -273,9 +278,11 @@ speedup: 7.8x
 
 ## Ruby → Perl
 
-The app also links mruby_pl's `picoruby-prism-ast` and `picoruby-ppism-r2p`,
-so the Ruby screen can turn Ruby into Perl source — the same conversion as
-on the host's CRuby, giving the same Perl.
+The app also links mruby_pl's `picoruby-prism-ast` and `picoruby-ppism-r2p`.
+The Ruby→Perl screen turns the editor's Ruby into Perl on the device and shows
+that Perl beside what the Ruby itself prints — the same conversion as on the
+host's CRuby, giving the same Perl. The `--r2p` launch argument starts there.
+The Ruby screen can call it too.
 
 ```ruby
 puts Ppism::RubyToPerl.convert("[1, 2, 3].each { |x| puts x * 2 }")
@@ -284,8 +291,10 @@ Prism.parse("1 + 2").value.statements.body[0].name   # => :+ (prism's tree)
 
 - `Prism.parse` returns the tree of the prism that PicoRuby's compiler uses,
   in the same classes as CRuby's prism gem.
-- Check it without a Simulator with `rake smoke:r2p`: it converts mruby_pl's
-  `test/r2p/fixtures/*.rb` through repl_eval and compares with CRuby's Perl.
+- Check it without a Simulator with `rake smoke:r2p`: it runs mruby_pl's
+  `test/r2p/fixtures/*.rb` through `Ppism::RubyToPerl.demo` and repl_eval, and
+  compares the Perl and the output with CRuby's. On the Simulator,
+  `rake ios:repl:observe_r2p`.
   It also prints what a tree costs under estalloc, as on iOS (about 15 KB for
   431 bytes of Ruby).
 - Both gems come from next to `PPISM_DIR` (the mruby_pl checkout).
