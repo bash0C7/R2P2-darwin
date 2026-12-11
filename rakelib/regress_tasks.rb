@@ -19,7 +19,7 @@ def regress_step(name, cmd, env: {}, lock: nil, deps: [], after: [])
 end
 
 def rake_step(task, name: task, env: {}, deps: [], after: [])
-  lock = if task.end_with?(":lib") || %w[smoke smoke:ppism smoke:r2p macos:build macos:test].include?(task)
+  lock = if task.end_with?(":lib") || %w[smoke smoke:ppism smoke:r2p smoke:ppism_probes macos:build macos:test].include?(task)
            :mruby
          elsif task.end_with?(":build", ":check")
            :xcode
@@ -53,7 +53,7 @@ def unit_steps
     regress_step("swift test #{pkg.sub("#{ROOT}/", "")}", ["swift", "test", "--parallel", "--package-path", pkg])
   end
   ruby_tests + swift +
-    [rake_step("smoke"), rake_step("smoke:ppism"), rake_step("smoke:r2p"),
+    [rake_step("smoke"), rake_step("smoke:ppism"), rake_step("smoke:r2p"), rake_step("smoke:ppism_probes"),
      rake_step("macos:test", env: { "MRUBY_CONFIG" => DEFAULT_HOST_CONFIG }), ble_build] +
     ble_tests
 end

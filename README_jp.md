@@ -298,8 +298,9 @@ gem集合とport chainを同じく持ちます）、`bridge/smoke_test.c`をリ�
 **`rake regress:unit`**はCIが毎push・毎pull requestで回しているタスクです。
 次を並列に実行します。`examples/**/test_*.rb`と`rakelib/test_*.rb`のすべてを
 CRubyで。`Tests/`を持つ`mrbgems/*/ext`（`hal-ble-darwin`）ごとの
-`swift test --parallel`。ブリッジのsmoke test。`smoke:ppism`と`smoke:r2p`
-（REPLのbuildのhost版で、PerlとRuby→Perlを`perl`とCRubyの出力に突き合わせる）。
+`swift test --parallel`。ブリッジのsmoke test。`smoke:ppism`、`smoke:r2p`、`smoke:ppism_probes`
+（REPLのbuildのhost版で、PerlとRuby→Perlを`perl`とCRubyの出力に突き合わせる。probeは、REPLの画面と同じく
+stdoutとstderrを合わせて比べる）。
 `macos:test`。BLE設定の
 `macos:build`と、そのバイナリで走らせる`mrbgems/*/test/*_contract_test.rb`の
 すべて。

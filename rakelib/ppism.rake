@@ -136,18 +136,28 @@ namespace :ios do
 end
 
 namespace :smoke do
-  desc "Run mruby_pl's coverage probes through repl_eval (descent) and list where picoruby differs from perl"
+  desc "Run mruby_pl's coverage probes through repl_eval on every parser and fail where picoruby's output (stdout and stderr, as the REPL shows them) differs from perl's (env: PARSERS)"
   task ppism_probes: :setup do
     run = repl_eval_runner(SMOKE_PPISM_CONFIG, "/tmp/picoruby_repl_eval_ppism", "/tmp/picoruby_ppism_probe.rb")
     require File.expand_path("../test/coverage/coverage", PPISM_DIR)
     probes = Coverage.load_probes
+    # The REPL shows stdout and stderr together in the order they were written,
+    # so perl's answer is both streams with stdout unbuffered, as on a terminal.
+    # The program goes in on stdin so perl names it "-" in its messages as ppism
+    # does; the BEGIN shares the first line, so line numbers stay.
+    answers = probes.to_h do |probe|
+      [probe, probe.expect || IO.popen(["perl", "-"], "r+", err: [:child, :out]) do |io|
+        io.write("BEGIN { $| = 1 } #{probe.code}")
+        io.close_write
+        io.read
+      end]
+    end
+    failed = 0
     (ENV["PARSERS"] || "descent racc lrama").split.each do |parser|
       pass = 0
       fails = []
       probes.each do |probe|
-        pl = "/tmp/picoruby_ppism_probe.pl"
-        File.write(pl, probe.code)
-        expected = probe.expect || `perl #{pl.shellescape} 2>/dev/null </dev/null`
+        expected = answers[probe]
         got = run.call("Ppism.run(<<'PPISM_PERL_', parser: :#{parser})\n#{probe.code}PPISM_PERL_\n", null_stdin: true)
         if got == expected
           pass += 1
@@ -157,7 +167,10 @@ namespace :smoke do
       end
       puts fails.map { |f| "FAIL [#{parser}] #{f}" }
       puts "smoke:ppism_probes: #{pass} / #{probes.size} match perl on picoruby (#{parser})"
+      failed += fails.size
     end
+    abort "smoke:ppism_probes: #{failed} failed" unless failed.zero?
+    puts "smoke:ppism_probes: ALL OK"
   end
 end
 
