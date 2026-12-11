@@ -318,7 +318,9 @@ bridge and on `hal-machine-darwin`.
 **`rake regress:unit`** is what CI runs on every push and pull request. It runs
 in parallel: every `examples/**/test_*.rb` and `rakelib/test_*.rb` with CRuby;
 `swift test --parallel` for each `mrbgems/*/ext` that has `Tests/`
-(`hal-ble-darwin`); the bridge smoke test; `macos:test`; and a `macos:build` of
+(`hal-ble-darwin`); the bridge smoke test; `smoke:ppism` and `smoke:r2p` (the
+REPL's Perl and Ruby -> Perl on the host twin of its build, against `perl` and
+CRuby); `macos:test`; and a `macos:build` of
 the BLE config followed by every `mrbgems/*/test/*_contract_test.rb` run on
 that binary.
 
