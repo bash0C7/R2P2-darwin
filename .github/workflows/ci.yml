@@ -11,8 +11,17 @@ jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 90
+    # picoruby-ppism and the Perl AOT tool come from mruby_pl, which a local
+    # checkout keeps next to this repo; CI checks it out inside the workspace.
+    env:
+      PPISM_DIR: ${{ github.workspace }}/mruby_pl/picoruby-ppism
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: bash0C7/mruby_pl
+          path: mruby_pl
 
       - uses: ruby/setup-ruby@v1
 
