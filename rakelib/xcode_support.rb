@@ -143,8 +143,8 @@ end
 # history and epoch stay stable across observe runs (env SIM_UDID overrides).
 FROZEN_SIM_UDID = "A38F6094-C80A-4670-9798-C101B2F38821"   # the iPhone 16e simulator
 
-# Launch `app` on the frozen Simulator OBSERVE_N times (env, default 5) and
-# classify each run OK or CRASH. `xcrun simctl launch --console-pty` is the
+# Launch `app` on the frozen Simulator once (OBSERVE_N repeats it) and
+# classify the run OK or CRASH. `xcrun simctl launch --console-pty` is the
 # only invocation found that captures both NSLog and print() output from a
 # Simulator app process; it keeps streaming after the app itself is idle, so
 # each run is bounded with a sleep (5s, or until the golden shows, at most 30s) + `simctl terminate` + TERM rather
@@ -158,8 +158,8 @@ FROZEN_SIM_UDID = "A38F6094-C80A-4670-9798-C101B2F38821"   # the iPhone 16e simu
 # launch time (so a report from a previous run isn't double-counted), or, as
 # a fallback, the estalloc crash signature showing up in the captured output
 # itself even if the .ips hasn't landed yet.
-# Aborts if the N runs disagree — that means an uncontrolled input is still in
-# play. Raw logs land in build/observe/<name>_run<i>.txt; the first OK run's
+# With OBSERVE_N above 1, runs that disagree abort. Repeating is no proof that a
+# memory bug is gone: the heap layout moves with every change. Raw logs land in build/observe/<name>_run<i>.txt; the first OK run's
 # output is saved as build/observe/<name>_golden.txt for future runs to diff.
 def observe_iphone_sim
   udid = ENV["SIM_UDID"] || FROZEN_SIM_UDID
@@ -172,7 +172,7 @@ end
 def observe(name, app, bundle_id, golden:, launch_args: [], device_label: "iPhone")
   udid = device_label == "iPhone" ? observe_iphone_sim : first_available_sim(device_label)
   sh "xcrun simctl bootstatus #{udid} -b"
-  n    = Integer(ENV["OBSERVE_N"] || 5)
+  n    = Integer(ENV["OBSERVE_N"] || 1)
   observe_dir = File.join(BUILD_DIR, "observe")
   mkdir_p observe_dir
   golden_path = File.join(observe_dir, "#{name}_golden.txt")

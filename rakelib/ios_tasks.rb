@@ -86,7 +86,7 @@ def define_ios_example(name:, label:, dir:, scheme:, lib_phrase:, golden:, devic
       desc "Full #{label} Simulator pipeline: lib -> gen -> build -> run"
       task all: [:lib, :gen, :build, :run]
 
-      desc "Observe #{label} launch N times on a frozen Simulator, classifying OK/CRASH (env: SIM_UDID, OBSERVE_N default 5)"
+      desc "Observe #{label} launch on a frozen Simulator, classifying OK/CRASH (env: SIM_UDID, OBSERVE_N to repeat)"
       task :observe do
         app = built_app(derived, "*-iphonesimulator", scheme, "ios:#{name}:build")
         observe(name, app, bundle, golden: golden, launch_args: launch_args)
@@ -238,7 +238,7 @@ namespace :watchos do
     desc "Full Watch pipeline: lib -> gen -> build -> run"
     task all: [:lib, :gen, :build, :run]
 
-    desc "Observe the Watch LED Toggle launch N times on a watchOS Simulator, classifying OK/CRASH (env: OBSERVE_N default 5)"
+    desc "Observe the Watch LED Toggle launch on a watchOS Simulator, classifying OK/CRASH (env: OBSERVE_N to repeat)"
     task :observe do
       app = built_app(watch_derived, "*-watchsimulator", "WatchLEDToggle", "watchos:led:build")
       observe("led", app, watch_bundle, golden: "[WatchLEDToggle] VM opened", device_label: "Apple Watch")

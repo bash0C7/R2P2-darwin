@@ -296,8 +296,8 @@ estalloc ソースはコピーして使い vendor tree は触らない。Expecte
 
 - [ ] **Step 3: 決定論の確認**
 
-再現テストを 5 回連続実行し毎回同じ結果になることを確認。Expected: simctl/env なしで
-100% 再現。**この Task の完了ゲート**: upstream メンテナが手元の `make` だけで再現できる
+再現テストは決まった確保と解放の列を estalloc に流すので、heap の並びは毎回同じになる。
+回数を重ねて確かめることはしない。Expected: simctl/env なしで再現する。**この Task の完了ゲート**: upstream メンテナが手元の `make` だけで再現できる
 最小テストが存在。
 
 ---

@@ -231,7 +231,7 @@ git commit -m "feat(rake): official determinism:ios:repl content-hash verify tar
 
 `define_ios_example` の `namespace name do` ブロック内（`task all:` の前）に追加する。env epoch 凍結のため boot のみで install/launch し、crash と golden を判定する:
 ```ruby
-      desc "Observe #{label}: launch on frozen Simulator (env SIM_UDID), classify OK/CRASH over N runs (env OBSERVE_N=5)"
+      desc "Observe #{label}: launch on frozen Simulator (env SIM_UDID), classify OK/CRASH (env OBSERVE_N to repeat)"
       task :observe do
         app  = built_app(derived, "*-iphonesimulator", scheme, "ios:#{name}:build")
         udid = ENV["SIM_UDID"] or abort "set SIM_UDID to the frozen-epoch Simulator (sweep log Task 1)"
@@ -267,7 +267,7 @@ Run:
 ```bash
 SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake ios:repl:lib ios:repl:gen ios:repl:build ios:repl:observe 2>&1 | tail -5
 ```
-Expected: `observe repl: {ok=>5} over 5 runs`（WA が効いていれば crash しない）。
+Expected: `observe repl: {ok}`（WA が効いていれば crash しない）。
 crash 検出が Task 2 の「UI 入力必須」に阻まれ起動だけで teardown へ到達しない場合は、Task 2 で決めた observe 専用トリガ（boot Ruby へ最小 eval+teardown を決定論注入する build_config オプション）を実装してから再実行する。
 
 - [ ] **Step 3: golden を確定して commit**
@@ -304,7 +304,7 @@ Run:
 ```bash
 SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake ios:repl:lib ios:repl:gen ios:repl:build ios:repl:observe 2>&1 | tail -8
 ```
-Expected（仮説通りなら）: `observe repl: {crash=>5}` かつ signature 一致。
+Expected（仮説通りなら）: `observe repl: {crash}` かつ signature 一致。
 - **決定論的に crash する** → baseline 確立。libmruby.a と app の sha256 を sweep log に content-hash 付きで凍結（前回消した ground truth を今回は残す）。
 - **crash と ok が混在する** → まだ統制外の入力がある。observe の非決定を abort が捕えるので、原因（epoch 以外の入力）を特定して潰すまで先に進まない。
 - **決定論的に ok（crash しない）** → 現行 build-param では素の経路でも crash しない。これ自体が重要 finding。Task 7 の commit 軸で crash する commit を探すか、Task 8 の param 軸へ直行する判断を sweep log に記録。
@@ -410,7 +410,7 @@ Run:
 SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake determinism:ios:repl 2>&1 | tail -2
 SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake ios:repl:lib ios:repl:gen ios:repl:build ios:repl:observe 2>&1 | tail -5
 ```
-Expected: `DETERMINISTIC ok` かつ `observe repl: {ok=>5}` かつ GOLDEN match（**mrb_close 復活済み = 本来の teardown 経路**で crash しない）。
+Expected: `DETERMINISTIC ok` かつ `observe repl: {ok}` かつ GOLDEN match（**mrb_close 復活済み = 本来の teardown 経路**で crash しない）。
 
 - [ ] **Step 4: commit**
 
@@ -466,8 +466,8 @@ SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake ios 2>&1 | tail -10        # lib->gen->
 SIM_UDID=<udid> RBENV_VERSION=4.0.5 rake ios:repl:observe 2>&1 | tail -5
 ```
 Expected:
-- 9-A の場合: `mrb_close` 復活済みで `observe repl: {ok=>5}` + GOLDEN match + DETERMINISTIC ok。
-- 9-B の場合: WA 残置で `observe repl: {ok=>5}` + GOLDEN match（真因は upstream 草稿で記録済み）。
+- 9-A の場合: `mrb_close` 復活済みで `observe repl: {ok}` + GOLDEN match + DETERMINISTIC ok。
+- 9-B の場合: WA 残置で `observe repl: {ok}` + GOLDEN match（真因は upstream 草稿で記録済み）。
 
 - [ ] **Step 2: sweep log に完了判定を記録**
 

@@ -329,7 +329,7 @@ anything the device SDK forbids that the Simulator and host builds allow.
 
 **`rake ios:<name>:observe`** and **`rake watchos:led:observe`** are the
 behaviour gate. Each boots the chosen Simulator itself, launches the built app
-on it `OBSERVE_N` times (default 5), and classifies each run. The task fails
+on it once (`OBSERVE_N` repeats it), and classifies the run. The task fails
 unless every run is OK:
 
 - *OK* — the example's expected line appears in the captured output and no new
