@@ -52,8 +52,9 @@ for the Simulator SDK, generates the Xcode project, builds the app, and
 launches it. Type `puts "hello #{1 + 2}"` into the app and tap Run: it prints
 `hello 3`, compiled and executed by PicoRuby inside the app.
 
-The first run also clones and builds spinel and suppify under `build/aot`; they
-compile the repl example's [native kernel](#compiling-a-hot-method-ahead-of-time).
+The first run also fetches the pinned commits of spinel and spinel-mrbgem (a shallow
+fetch) into `build/aot` and builds spinel; they compile the repl example's
+[native kernel](#compiling-a-hot-method-ahead-of-time).
 The first run clones picoruby with submodules (~1.2 GB; build output brings the
 working tree to roughly 3 GB). Any ambient Ruby >= 2.7 (rbenv / asdf / system)
 drives the Rakefile; `.ruby-version` pins 4.0.5 for version managers.
@@ -448,12 +449,14 @@ host build before relying on it on a device.
 Everything above runs interpreted: prism compiles `app.rb` at launch and the VM
 executes it. A method that is hot enough to be worth it can instead be compiled
 to native code before the build, with matz's spinel AOT compiler, wrapped into a
-PicoRuby mrbgem by [suppify](https://github.com/bash0C7/suppify) and linked in
+PicoRuby mrbgem by [spinel-mrbgem](https://github.com/bash0C7/spinel-mrbgem) and linked in
 like any other gem.
 
-The interpreted original stays in the tree as the A/B baseline, and `app.rb`
-calls the same method name either way — on the full-mruby VM the generated gem
-registers on `kernel_module` when the VM opens, so there is no `require` to add.
+A kernel is a module of `def self.` methods, each typed by an inline `#:` RBS
+comment above the `def`; there is no `.rbs` sidecar. The interpreted original
+stays in the tree as the A/B baseline, and the native method is called as
+`Module.method` (`BenchTick.tick` in the repl example). On the full-mruby VM the
+generated gem is registered when the VM opens, so there is no `require` to add.
 
 The [repl example](examples/ios/repl/README.md#aot-native-kernel) carries a
 worked benchmark kernel under `aot-kernel/`. On a physical iPhone 16e the native
@@ -462,10 +465,16 @@ amortize the cost of crossing the boundary.
 
 The generated gem is not in the tree. It is regenerated from its Ruby source
 before the build, the same way `vendor/picoruby` is fetched rather than
-vendored. The step-by-step procedure for applying this to a method of your own
-lives in the `aot-embed` skill (`.claude/skills/aot-embed/`).
+vendored. `rake aot:regen` passes every `def self.` method of the kernel file's
+top-level modules to spinel-mrbgem's `spinel-mrbgem.rb`. The generated gem holds the
+kernel and a copy of spinel-mrbgem, and runs spinel again when libmruby is built, with
+that build's C compiler, so the libmruby build needs spinel too: `rakelib/aot.rake`
+sets `SPINEL` to `build/aot/spinel/bin/spinel` unless the environment names
+another. Each gem carries its own sealed copy of spinel's runtime, so one build
+can link several of them. The step-by-step procedure for applying this to a
+method of your own lives in the `aot-embed` skill (`.claude/skills/aot-embed/`).
 
-The exact spinel/suppify commit pair every AOT kernel is verified against is
+The exact spinel/spinel-mrbgem commit pair every AOT kernel is verified against is
 pinned in `.github/aot-pins.yml` and enforced by `rake aot:refresh` (also what
 CI runs). Advancing that pin, and diagnosing a pin that stopped working, is the
 `aot-pin-refresh` skill (`.claude/skills/aot-pin-refresh/`).

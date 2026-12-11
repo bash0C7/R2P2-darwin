@@ -52,8 +52,8 @@ exampleです。Apple Developerアカウントも署名も要りません。
 起動します。アプリに`puts "hello #{1 + 2}"`と打ってRunを押すと`hello 3`が
 出ます。コンパイルも実行もアプリ内のPicoRubyがやっています。
 
-初回は、repl exampleの[ネイティブカーネル](#ホットなメソッドを事前コンパイルする)をコンパイルするspinelとsuppifyも
-`build/aot`へcloneしてビルドします。
+初回は、repl exampleの[ネイティブカーネル](#ホットなメソッドを事前コンパイルする)をコンパイルするspinelとspinel-mrbgemの
+pinしたcommitだけを`build/aot`へ浅くfetchし、spinelをビルドします。
 初回はサブモジュール込みでpicorubyをcloneするため約1.2GB、ビルド出力を
 含めると作業ツリーは約3GBになります。Rakefileを動かすのは環境にあるRuby 2.7
 以上なら何でも構いません（rbenv / asdf / システム）。`.ruby-version`は
@@ -421,12 +421,14 @@ gemを足します。`virtual-peripheral`で`Array#pack`が使えて
 ここまではすべてインタプリタ実行です。起動時にprismが`app.rb`をコンパイルし、VMが
 それを走らせます。割に合うだけホットなメソッドは、代わりにビルド前にネイティブ
 コードへコンパイルできます。matzのspinel AOTコンパイラでコンパイルし、
-[suppify](https://github.com/bash0C7/suppify)でPicoRubyのmrbgemに包んで、他のgemと
+[spinel-mrbgem](https://github.com/bash0C7/spinel-mrbgem)でPicoRubyのmrbgemに包んで、他のgemと
 同じようにリンクします。
 
-インタプリタ版はA/Bのベースラインとしてツリーに残り、`app.rb`はどちらでも同じ
-メソッド名で呼びます。full-mruby VMでは生成されたgemがVMを開くときに
-`kernel_module`へ登録されるので、足すべき`require`はありません。
+カーネルは`def self.`メソッドを持つモジュールで、各メソッドは`def`の上のインラインの
+`#:` RBSコメントで型を付けます。`.rbs`のサイドカーはありません。インタプリタ版はA/Bの
+ベースラインとしてツリーに残り、ネイティブ版は`Module.method`（repl exampleでは
+`BenchTick.tick`）で呼びます。full-mruby VMでは生成されたgemがVMを開くときに
+登録されるので、足すべき`require`はありません。
 
 [repl example](examples/ios/repl/README_jp.md#aotとインタプリタ)に実証済みの
 ベンチカーネルが`aot-kernel/`以下に入っています。物理のiPhone 16eでは、1回の
@@ -434,10 +436,16 @@ gemを足します。`virtual-peripheral`で`Array#pack`が使えて
 プリタの約50倍に達します。
 
 生成されるgemはツリーに入っていません。ビルド前にRubyのソースから再生成します。
-`vendor/picoruby`をvendorせずfetchするのと同じ扱いです。これを自分のメソッドに
-適用する手順は`aot-embed` skill（`.claude/skills/aot-embed/`）にあります。
+`vendor/picoruby`をvendorせずfetchするのと同じ扱いです。`rake aot:regen`は、カーネル
+ファイルのトップレベルのモジュールにある`def self.`メソッドをすべて、spinel-mrbgemの
+`spinel-mrbgem.rb`へ渡します。生成されたgemはカーネルとspinel-mrbgemのコピーを持ち、
+libmrubyをビルドするときに、そのビルドのCコンパイラでspinelをもう一度走らせます。
+そのためlibmrubyのビルドにもspinelが要り、`rakelib/aot.rake`は環境が別のものを指して
+いなければ`SPINEL`を`build/aot/spinel/bin/spinel`にします。各gemはspinelのランタイムの
+封印したコピーを自前で持つので、1回のビルドで複数のgemをリンクできます。
+これを自分のメソッドに適用する手順は`aot-embed` skill（`.claude/skills/aot-embed/`）にあります。
 
-全AOTカーネルが検証済みのspinel/suppify commitの組は`.github/aot-pins.yml`に
+全AOTカーネルが検証済みのspinel/spinel-mrbgem commitの組は`.github/aot-pins.yml`に
 pinされ、`rake aot:refresh`（CIも同じタスクを実行）で強制されます。このpinの
 更新・不通時の調査は`aot-pin-refresh` skill（`.claude/skills/aot-pin-refresh/`）
 の役割です。

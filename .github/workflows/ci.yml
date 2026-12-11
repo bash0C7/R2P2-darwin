@@ -51,10 +51,10 @@ jobs:
         run: rake regress:unit
 
       # Every AOT kernel (examples/ios/*/aot-kernel/*.rb) is regenerated from
-      # source against the spinel/suppify commits pinned in .github/aot-pins.yml
+      # source against the spinel/spinel-mrbgem commits pinned in .github/aot-pins.yml
       # — the generated picoruby-<kernel>/ gem is a build product, not
       # committed. `rake aot:refresh` is the single source of truth for this
-      # pipeline (clone+build spinel, checkout suppify, regenerate every
+      # pipeline (fetch+build spinel, fetch spinel-mrbgem, regenerate every
       # kernel, Simulator-build every example that has one); see rakelib/aot.rake.
       - name: Load AOT pins
         id: aotpins

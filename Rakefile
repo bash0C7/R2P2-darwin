@@ -74,7 +74,7 @@ def mruby_inputs_digest(env)
     next tracked unless tracked.empty?
     Dir.glob("#{dir}/**/*", File::FNM_DOTMATCH, base: ROOT)
   end
-  files = (repo_files("build_config") + gem_files).uniq.sort.select { |f| File.file?(File.join(ROOT, f)) }
+  files = (repo_files("build_config", ".github/aot-pins.yml") + gem_files).uniq.sort.select { |f| File.file?(File.join(ROOT, f)) }
   vars = ENV.to_h.merge(env).select { |k, _| k.match?(MRUBY_BUILD_ENV) }.sort.map { |k, v| "#{k}=#{v}" }
   Digest::SHA256.hexdigest([picoruby_sha, `xcrun clang --version`, *vars, *file_digests(files),
                             *external_gem_digests(env["MRUBY_CONFIG"])].join("\n"))

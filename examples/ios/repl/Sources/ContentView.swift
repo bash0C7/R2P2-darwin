@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct ContentView: View {
-    // Seed: interpreter vs AOT vs GPU benchmark. `bench_tick` is the native
-    // (suppify/spinel AOT) top-level method registered by picoruby-bench_tick;
+    // Seed: interpreter vs AOT vs GPU benchmark. `BenchTick.tick` is the native
+    // (spinel-mrbgem/spinel AOT) module method registered by picoruby-bench_tick;
     // `bench_tick_rb` is the identical kernel written in plain Ruby (interpreted
     // baseline); `gpu_bench_tick` (picoruby-gpu_bench, hand-written native gem)
     // runs the same recurrence on the GPU (Metal), dispatching `k` independent
@@ -36,7 +36,7 @@ struct ContentView: View {
     ok = true
     NS.each do |n|
       a = bench_tick_rb(SEED, n)
-      b = bench_tick(SEED, n)
+      b = BenchTick.tick(SEED, n)
       c = gpu_bench_tick(SEED, n, 1)
       row_ok = a == b && b == c
       ok = false unless row_ok
@@ -53,7 +53,7 @@ struct ContentView: View {
       k.times { bench_tick_rb(SEED, n) }
       ti = Time.now.to_f - t0
       t1 = Time.now.to_f
-      k.times { bench_tick(SEED, n) }
+      k.times { BenchTick.tick(SEED, n) }
       ta = Time.now.to_f - t1
       # gpu_bench_tick dispatches k lanes in a single call, not a k-times loop.
       t2 = Time.now.to_f

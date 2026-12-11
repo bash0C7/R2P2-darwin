@@ -73,10 +73,10 @@ source of truth。**このファイルにはREADMEに書いていないことだ
   `config.yml`のほうが新しいcopyだけ。** 毎回生成すると、`ast.h`をincludeするobjectが毎回compileし直される。
   `rake refresh`は、vendor/picorubyのsubmoduleに加えてtop levelも`git clean -ffdx`し、
   全copyのprism templateを生成し直す
-- **AOTカーネル(`examples/ios/*/aot-kernel/`)のspinel/suppify pinは`.github/aot-pins.yml`が
+- **AOTカーネル(`examples/ios/*/aot-kernel/`)のspinel/spinel-mrbgem pinは`.github/aot-pins.yml`が
   単一source of truth。** 個別のci.yml stepやRakefileにrefをハードコードしない。追従・更新は
   `rake aot:*`（`rakelib/aot.rake`）と`aot-pin-refresh` skill(`.claude/skills/aot-pin-refresh/`)
-  の役割。suppify自身のspinel pin追従は別repo(`~/dev/src/github.com/bash0C7/suppify`)の
+  の役割。spinel-mrbgem自身のspinel pin追従は別repo(`~/dev/src/github.com/bash0C7/spinel-mrbgem`)の
   `spinel-tracking` skillが先に完了している必要がある
 - **各exampleのSimulator用とdevice用のlibmruby.aは同じ `Vendor/lib/libmruby.a` を共有する。**
   `lib` taskと `device:lib` taskは同じpathへ上書きし合い、guardが無い。`ld` はarch違いの

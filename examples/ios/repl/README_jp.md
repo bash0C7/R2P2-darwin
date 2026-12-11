@@ -59,8 +59,8 @@ VM・Cブリッジ・ビルド設定はリポジトリのルート（`../../../b
 - `picoruby-picorake_repl/` — Rakeの画面の裏にあるexample専用gem。
 - `project.yml` — xcodegenのプロジェクト定義。ブリッジのソースをコンパイルし、
   `Vendor/lib`に配置された`libmruby.a`へ`-lmruby`でリンクする。
-- `aot-kernel/bench_tick.{rb,rbs}` — AOTカーネル。インタプリタのベースラインと
-  ネイティブビルドの両方にとって唯一のソース。
+- `aot-kernel/bench_tick.rb` — AOTカーネル。モジュール`BenchTick`が`def self.tick`を
+  1つ持ち、型はインラインの`#:` RBSコメントで付けます（`.rbs`のサイドカーはありません）。
   [AOTネイティブカーネル](#aotネイティブカーネル)を参照。
 - `picoruby-bench_tick/` — 生成されるmrbgem。リポジトリには入っていません。
   gitignoreしてあり、`aot-kernel/`から再生成します。
@@ -187,10 +187,10 @@ $ picorake 引数        実行
 
 インタプリタと並べて、このexampleはRubyのメソッドを1つ、ビルドより前にネイティブ
 コードへコンパイルしたものとして走らせます。両者をベンチマークで突き合わせるため
-です。`bench_tick`（`aot-kernel/bench_tick.{rb,rbs}`）をmatzの
+です。`BenchTick.tick(seed, n)`（`aot-kernel/bench_tick.rb`）をmatzの
 [spinel](https://github.com/matz/spinel)がコンパイルし、
-[suppify](https://github.com/bash0C7/suppify)が`picoruby-bench_tick` mrbgemに
-包みます。
+[spinel-mrbgem](https://github.com/bash0C7/spinel-mrbgem)が`picoruby-bench_tick` mrbgemに
+包みます。seedのインタプリタ版は`bench_tick_rb`です。
 
 `Sources/ContentView.swift`のseedはまずインタプリタ版とネイティブ版の結果が一致
 することを確かめ、それから呼び出し1回あたりのバッチ長`n`をスイープします。物理の
@@ -202,20 +202,30 @@ iPhone 16eでは、1回の呼び出しに十分な計算を寄せてVM境界を�
 
 `picoruby-bench_tick/`は**リポジトリに入っていません**。gitignoreしてあり、カーネルの
 ソースから再生成します。`vendor/picoruby`をvendorせずfetchするのと同じ扱いです。
-spinelとsuppifyのバージョンが同じなら生成は決定論的なので、このgemはソースではなく
+spinelとspinel-mrbgemのバージョンが同じなら生成は決定論的なので、このgemはソースではなく
 ビルド生成物です。
 
-spinelとsuppifyは外部ツールで、コンパイラを探すのと同じ要領で場所を渡します。
+spinelとspinel-mrbgemは外部ツールで、コンパイラを探すのと同じ要領で場所を渡します。
+`rake aot:setup`が両方のpinしたcommitだけを`build/aot`へ浅くfetchし、`rake aot:regen`が
+カーネルファイルのトップレベルのモジュールにある`def self.`をすべてエントリとして
+spinel-mrbgemへ渡します。手で行うなら次のとおりです。
 
 ```sh
 cd examples/ios/repl/aot-kernel
-SPINEL=/path/to/spinel/spinel SPINEL_LIB=/path/to/spinel/lib \
-  ruby /path/to/suppify/suppify.rb bench_tick.rb -o bench_tick -t picoruby -d ..
+SPINEL=/path/to/spinel/bin/spinel \
+  ruby /path/to/spinel-mrbgem/spinel-mrbgem.rb bench_tick.rb BenchTick.tick -o bench_tick -d ..
 #   -> ../picoruby-bench_tick/
 ```
 
-`rake ios:repl:lib`はビルド設定の`conf.gem` 1行でこのgemをリンクするので、ビルド前に
-再生成しておいてください。適用と組み込みの完全な手順は、自分のメソッドに適用する
+生成されたgemはカーネルとspinel-mrbgemのコピーを持ち、libmrubyをビルドするときに、そのビルドの
+Cコンパイラでspinelをもう一度走らせます。そのためlibmrubyのビルドにもspinelが要り、
+`rakelib/aot.rake`は環境が別のものを指していなければ`SPINEL`を
+`build/aot/spinel/bin/spinel`にします。各gemはspinelのランタイムの封印したコピーを
+自前で持つので、ビルドは複数のgemをリンクできます（このアプリは`picoruby-bench_tick`と
+`picoruby-fib_pl`をリンクします）。
+
+`rake ios:repl:lib`はビルド設定の`conf.gem` 1行でこのgemをリンクするので、gemは
+`ios:repl:lib`、`ios:repl:device:lib`、`ios:repl:mac:lib`の前に作ります。適用と組み込みの完全な手順は、自分のメソッドに適用する
 やり方も含めて`aot-embed` skill（`.claude/skills/aot-embed/`）にあります。
 
 ## Perl AOT
@@ -238,10 +248,10 @@ speedup: 7.8x
 （数字はMacのhostで`rake smoke:ppism_aot`を回したもの）
 
 - 正本は`aot-kernel/fib.pl`だけです。mruby_plの`tools/aot.rb kernel`が
-  `build/aot/ppism/repl/fib_pl.{rb,rbs}`を書き、suppifyが`picoruby-fib_pl/`
+  `build/aot/ppism/repl/fib_pl.rb`（モジュール`FibPl`。`.rbs`は書きません）を書き、spinel-mrbgemが`picoruby-fib_pl/`
   （gitignoreした生成物）にします。`rake ios:repl:lib`（`device:lib`、`mac:lib`も）がこれを先に作ります。
-- gemが公開するのは2つだけです。`fib_pl`はPerlのプログラム全体を走らせて出力をStringで返し、
-  `fib_pl_source`は元のPerlを返します。インタプリタには`fib_pl_source`を渡すので、2つは必ず同じPerlを走らせます。
+- gemが公開するのは2つだけです。`FibPl.run`はPerlのプログラム全体を走らせて出力をStringで返し、
+  `FibPl.source`は元のPerlを返します。インタプリタには`FibPl.source`を渡すので、2つは必ず同じPerlを走らせます。
 - エディタに出るのは焼き込んだPerlで、書き換えられません（書き換えてもAOTの側は変わらないため）。
 - AOTになるのはビルドの時に焼き込んだPerlだけで、spinelが通るものに限ります。
 - REPLが送るRubyは`Sources/AotSource.swift`が作ります（`rakelib/aot_source.rb`と同じもの。
