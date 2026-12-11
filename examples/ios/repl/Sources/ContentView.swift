@@ -93,6 +93,9 @@ struct ContentView: View {
     // resource so `rake smoke:picorake` checks the very same text on the host.
     @State private var rakeSource: String = Self.seedRakefile
     @State private var rakeArgs: String = ""
+    // Perl AOT: the Perl compiled into the app (aot-kernel/fib.pl), shown as
+    // read from the AOT gem; editing it could not change the native build.
+    @State private var aotSource: String = ""
     @State private var language: Language = Self.launchLanguage
     @State private var parser: String = Self.launchParser
     @State private var result = DemoOutput(output: "", ruby: nil, parser: nil, isError: false)
@@ -103,14 +106,19 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var editorFocused: Bool
 
-    enum Language: String, CaseIterable { case ruby = "Ruby", perl = "Perl", rake = "Rake" }
+    enum Language: String, CaseIterable {
+        case ruby = "Ruby", perl = "Perl", aot = "Perl AOT", rake = "Rake"
+    }
     enum Pane: String, CaseIterable { case output = "Output", ruby = "Ruby" }
 
-    // `--perl` starts in Perl, `--rake` in Rake, and `--parser=<name>` picks
-    // the parser, so a launch from `simctl` can show either path without a tap.
+    // `--perl` / `--aot` / `--rake` start in Perl / Perl AOT / Rake and
+    // `--parser=<name>` picks the parser, so a launch from `simctl` can show
+    // each path without a tap.
     private static var launchLanguage: Language {
-        if CommandLine.arguments.contains("--rake") { return .rake }
-        return CommandLine.arguments.contains("--perl") ? .perl : .ruby
+        let args = CommandLine.arguments
+        if args.contains("--rake") { return .rake }
+        if args.contains("--aot") { return .aot }
+        return args.contains("--perl") ? .perl : .ruby
     }
     private static var seedRakefile: String {
         Bundle.main.url(forResource: "seed_rakefile", withExtension: "rb")
@@ -127,6 +135,7 @@ struct ContentView: View {
         switch language {
         case .ruby: $source
         case .perl: $perlSource
+        case .aot: Binding(get: { aotSource }, set: { _ in })
         case .rake: $rakeSource
         }
     }
@@ -134,6 +143,7 @@ struct ContentView: View {
         switch language {
         case .ruby: "PicoRuby Runner"
         case .perl: "Perl on PicoRuby"
+        case .aot: "Perl AOT on PicoRuby"
         case .rake: "picorake on PicoRuby"
         }
     }
@@ -177,7 +187,7 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        if language == .perl {
+        if language == .perl || language == .aot {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Parser", selection: $parser) {
@@ -328,10 +338,17 @@ struct ContentView: View {
         let program = switch language {
         case .ruby: PerlSource.straightenQuotes(source)
         case .perl: PerlSource.wrap(PerlSource.straightenQuotes(perlSource), parser: parser)
+        case .aot: AotSource.compare(name: AotSource.name, parser: parser)
         case .rake: RakeSource.wrap(PerlSource.straightenQuotes(rakeSource), dir: RakeSource.workDir,
                                     args: PerlSource.straightenQuotes(rakeArgs))
         }
+        let fetchAotSource = language == .aot && aotSource.isEmpty
         DispatchQueue.global(qos: .userInitiated).async {
+            if fetchAotSource, let cstr = repl_eval(AotSource.source(name: AotSource.name)) {
+                let perl = String(cString: cstr)
+                free(cstr)
+                DispatchQueue.main.async { self.aotSource = perl }
+            }
             let clock = ContinuousClock()
             let start = clock.now
             let cstr = repl_eval(program)

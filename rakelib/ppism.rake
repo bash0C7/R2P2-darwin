@@ -1,7 +1,6 @@
 require_relative "ppism_source"
 
 SMOKE_PPISM_CONFIG = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism.rb")
-PPISM_DIR = ENV["PPISM_DIR"] || File.expand_path("../mruby_pl/picoruby-ppism", ROOT)
 
 namespace :smoke do
   desc "Run mruby_pl's Perl fixtures through repl_eval on a host build with picoruby-ppism, against perl's output"
@@ -56,6 +55,14 @@ namespace :ios do
                 launch_args: ["--perl", "--parser=#{parser}"])
       end
     end
+
+    desc "Observe the REPL app launched in Perl AOT mode (--aot): interpreter vs ppism+spinel must agree (env: OBSERVE_N, SIM_UDID)"
+    task :observe_aot do
+      app = built_app(File.join(ROOT, "build", "ios-repl-app"), "*-iphonesimulator",
+                      "PicoRubyRunner", "ios:repl:build")
+      observe("repl-aot", app, "com.bash0c7.picoruby.PicoRubyRunner",
+              golden: "parity: OK", launch_args: ["--aot"])
+    end
   end
 end
 
@@ -86,5 +93,31 @@ namespace :smoke do
       puts fails.map { |f| "FAIL [#{parser}] #{f}" }
       puts "smoke:ppism_probes: #{pass} / #{probes.size} match perl on picoruby (#{parser})"
     end
+  end
+end
+
+namespace :smoke do
+  desc "Run the REPL's Perl AOT comparison (interpreter vs ppism+spinel) through repl_eval on a host build, against perl's output"
+  task ppism_aot: [:setup, File.join(ROOT, "examples", "ios", "repl", "picoruby-fib_pl", "mrbgem.rake")] do
+    cfg = File.join(ROOT, "build_config", "r2p2-picoruby-host-ppism-aot.rb")
+    host_mruby_build(host_env(cfg), cfg)
+    cli = "/tmp/picoruby_repl_eval_ppism_aot"
+    link_bridge(cfg, "repl_eval_cli.c", cli)
+
+    require_relative "aot_source"
+    rb = "/tmp/picoruby_ppism_aot_case.rb"
+    pl = File.join(ROOT, "examples", "ios", "repl", "aot-kernel", "fib.pl")
+    expected = `perl #{pl.shellescape}`
+    failures = []
+    %i[descent racc lrama].each do |parser|
+      File.write(rb, AotSource.compare("fib_pl", parser))
+      got = `#{cli.shellescape} #{rb.shellescape}`
+      puts got
+      aot = got[/== ppism \+ spinel \(AOT, native\) ==\n(.*?)time: /m, 1]
+      failures << "#{parser}: AOT output #{aot.inspect} != perl #{expected.inspect}" unless aot == expected
+      failures << "#{parser}: no parity: OK" unless got.include?("parity: OK\n")
+    end
+    abort "smoke:ppism_aot: #{failures.join("; ")}" unless failures.empty?
+    puts "smoke:ppism_aot: ALL OK"
   end
 end

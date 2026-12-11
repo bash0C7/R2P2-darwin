@@ -52,6 +52,9 @@ MRuby::CrossBuild.new("ios-repl-catalyst") do |conf|
   # (no require needed under PICORB_VM_MRUBY). The interpreted baseline is
   # defined in Ruby in the repl seed so the two can be benchmarked side by side.
   conf.gem File.expand_path("../examples/ios/repl/picoruby-bench_tick", __dir__)
+  # Perl AOT: suppify-generated from aot-kernel/fib.pl through ppism (rake
+  # aot:regen); registers native top-level `fib_pl` / `fib_pl_source`.
+  conf.gem File.expand_path("../examples/ios/repl/picoruby-fib_pl", __dir__)
 
   # Hand-written native mrbgem: runs the same bench_tick recurrence on the
   # GPU (Metal), via the PicoGPUBenchDarwin Swift package linked at app link
