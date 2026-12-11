@@ -32,7 +32,6 @@ static int current_role = BLE_ROLE_NONE;
  * thread, so it only raises a flag; pump.c turns the flag into
  * BLE_heartbeat() on the VM thread. */
 static atomic_bool heartbeat_pending;
-static dispatch_source_t heartbeat_timer = NULL;
 
 bool
 pble_take_heartbeat(void)
@@ -43,25 +42,14 @@ pble_take_heartbeat(void)
 static void
 start_heartbeat_timer(void)
 {
-  if (heartbeat_timer != NULL) return;
-  heartbeat_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
-                                           dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
-  dispatch_source_set_timer(heartbeat_timer, dispatch_time(DISPATCH_TIME_NOW, 0),
+  static dispatch_source_t timer = NULL;
+  if (timer != NULL) return;
+  timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                                  dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
+  dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 0),
                              HEARTBEAT_PERIOD_MS * NSEC_PER_MSEC, 0);
-  dispatch_source_set_event_handler(heartbeat_timer, ^{ atomic_store(&heartbeat_pending, true); });
-  dispatch_resume(heartbeat_timer);
-}
-
-void
-BLE_final(void)
-{
-  if (heartbeat_timer != NULL) {
-    dispatch_source_cancel(heartbeat_timer);
-    dispatch_release(heartbeat_timer);
-    heartbeat_timer = NULL;
-  }
-  atomic_store(&heartbeat_pending, false);
-  current_role = BLE_ROLE_NONE;
+  dispatch_source_set_event_handler(timer, ^{ atomic_store(&heartbeat_pending, true); });
+  dispatch_resume(timer);
 }
 
 int

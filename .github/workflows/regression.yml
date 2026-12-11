@@ -28,15 +28,13 @@ jobs:
   unit:
     runs-on: macos-26
     timeout-minutes: 30
-    env:
-      PPISM_DIR: ${{ github.workspace }}/mruby_pl/picoruby-ppism
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: bash0C7/mruby_pl
-          path: mruby_pl
       - uses: ruby/setup-ruby@v1
+
+      # mruby_pl's gems and tools/aot.rb are found beside this checkout, as in ci.yml.
+      - name: Clone mruby_pl beside the checkout
+        run: git clone --quiet --depth 1 https://github.com/bash0C7/mruby_pl.git ../mruby_pl
 
       - name: Resolve picoruby ref
         id: picoruby
@@ -69,15 +67,13 @@ jobs:
       fail-fast: false
       matrix:
         example: ${{ fromJSON(needs.examples.outputs.list) }}
-    env:
-      PPISM_DIR: ${{ github.workspace }}/mruby_pl/picoruby-ppism
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: bash0C7/mruby_pl
-          path: mruby_pl
       - uses: ruby/setup-ruby@v1
+
+      # mruby_pl's gems and tools/aot.rb are found beside this checkout, as in ci.yml.
+      - name: Clone mruby_pl beside the checkout
+        run: git clone --quiet --depth 1 https://github.com/bash0C7/mruby_pl.git ../mruby_pl
 
       - name: Install xcodegen
         run: brew install xcodegen
