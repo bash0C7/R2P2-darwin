@@ -19,6 +19,13 @@ jobs:
       - name: Install xcodegen
         run: brew install xcodegen
 
+      # The REPL's Perl gems (picoruby-ppism, picoruby-prism-ast,
+      # picoruby-ppism-r2p) and the Perl AOT kernel's tools/aot.rb come from
+      # mruby_pl, which PPISM_DIR finds beside this checkout by default.
+      # actions/checkout cannot place a repository outside the workspace.
+      - name: Clone mruby_pl beside the checkout
+        run: git clone --quiet --depth 1 https://github.com/bash0C7/mruby_pl.git ../mruby_pl
+
       # PICORUBY_REF is a branch, so key the caches on the commit it points
       # at right now — a cache hit means vendor/ and build/ already match it.
       - name: Resolve picoruby ref
