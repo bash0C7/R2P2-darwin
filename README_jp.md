@@ -308,8 +308,8 @@ CRubyで。`Tests/`を持つ`mrbgems/*/ext`（`hal-ble-darwin`）ごとの
 Simulatorビルドやホストビルドでは通ってしまうdevice SDK禁止事項を捕まえます。
 
 **`rake ios:<name>:observe`**と**`rake watchos:led:observe`**は振る舞いのgateです。
-どちらも選んだSimulatorを自分で起動し、ビルド済みアプリをそこで`OBSERVE_N`回
-（既定5回）起動して、各runを分類します。すべてのrunがOKでなければタスクは失敗します。
+どちらも選んだSimulatorを自分で起動し、ビルド済みアプリをそこで1回
+（`OBSERVE_N`で繰り返せる）起動して、runを分類します。すべてのrunがOKでなければタスクは失敗します。
 
 - *OK* — そのexampleの期待行が出力に現れ、かつ新規クラッシュレポートが無い。
   期待行はexampleごとにRakefileの`IOS_EXAMPLES`表で宣言しています（replなら

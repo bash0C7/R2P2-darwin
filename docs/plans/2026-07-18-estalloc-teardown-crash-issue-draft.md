@@ -21,7 +21,7 @@ Thread crashed: EXC_BAD_ACCESS (SIGSEGV) / KERN_INVALID_ADDRESS at 0x00000000000
   repl_eval          (host bridge)  -> the mrb_close(mrb) call site
 ```
 
-Reproduced 5/5 times with an identical signature and identical fault address (`0x22`) on a frozen
+Reproduced with an identical signature and identical fault address (`0x22`) on a frozen
 environment. Skipping `mrb_close()` and instead reclaiming the whole estalloc pool by freeing the
 backing heap avoids the crash (see Workaround).
 
@@ -133,7 +133,7 @@ Everything needed to resume is scripted in this repo; no ad-hoc build steps.
      ```
      rm -rf build/ios-repl-sim
      RBENV_VERSION=4.0.5 rake ios:repl:lib ios:repl:gen ios:repl:build
-     SIM_UDID=<frozen-iPhone-udid> RBENV_VERSION=4.0.5 rake ios:repl:observe   # expect {crash=>5}
+     SIM_UDID=<frozen-iPhone-udid> RBENV_VERSION=4.0.5 rake ios:repl:observe   # crashes (the tally may read unknown: the .ips can land after the check)
      ```
    - `rm -rf build/ios-repl-sim` is mandatory before any build-option change: picoruby's per-object
      rule keys on `.c` mtime, not on `build_config`, so a stale `.o` silently makes an experiment a
@@ -146,8 +146,9 @@ Everything needed to resume is scripted in this repo; no ad-hoc build steps.
      re-run, and record the frame that writes the bad value — an estalloc function operating on
      stale metadata (victim) vs. an mruby write outside its allocation (culprit).
 3. Fix on the attributed side (footer validation in estalloc coalescing, or the mruby-side OOB
-   write). Then remove the workaround and confirm `rake ios:repl:observe` → `{ok=>5}` with real
-   `mrb_close` teardown.
+   write). Then remove the workaround. The fix is shown by a test at the allocator level that fails
+   before it and passes after it; an app run that does not crash proves nothing, since the heap
+   layout moves with every change.
 
 ## What would definitively resolve this
 

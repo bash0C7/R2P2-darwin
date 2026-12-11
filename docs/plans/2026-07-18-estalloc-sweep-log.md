@@ -84,7 +84,6 @@ microcontroller profile 値をハードコードしている。
   5 回の launch ウィンドウ（22:07:55 〜 22:08:19）に対し新規 .ips が **ちょうど 5 件**生成されており
   （220755 / 220759 / 220806 / 220812 / 220819）、全件が同一シグネチャ:
   `exception.type=EXC_BAD_ACCESS, signal=SIGSEGV, subtype=KERN_INVALID_ADDRESS at 0x0000000000000022`。
-  5/5 一致で non-deterministic ではない。
 - crash report: `~/Library/Logs/DiagnosticReports/PicoRubyRunner-2026-07-18-220819.ips`
   （他 4 件も同一）。`xcrun atos -o build/ios-repl-app/.../PicoRubyRunner.debug.dylib -l 0x0 <offset>`
   で faultingThread をシンボリケートすると:
@@ -148,7 +147,7 @@ build_config の define だけ変えて `rake ios:repl:lib` を再実行して�
 **同一プロセス名の繰り返し crash に対して既存ファイル名を再利用しつつ mtime だけ更新する**
 ことがあり（filename の日時 ≠ 実際の発生時刻）、1 回だけ `{unknown:1, crash:4}` の非決定表示が
 出た（Exp3 初回）。同一 build のまま observe を再実行すると `{crash:5}` に安定したため、
-crash-reporter の生成レイテンシ起因の見かけ上のノイズと判断（実クラッシュは 5/5 のまま）。
+crash-reporter の生成レイテンシ起因の見かけ上のノイズと判断。
 
 ### 実験結果（全て clean rebuild 後、canonical から 1 変数のみ変更、mrb_close は復活のまま）
 | Exp | 変更内容（libmruby build_config のみ） | observe tally |
@@ -204,5 +203,5 @@ SIM_UDID=022CC935-D50B-4790-978F-E4CA1DD0F5DC RBENV_VERSION=4.0.5 rake ios:repl:
   実行前の Task 8 実験由来）で、本 gate の run（22:59-23:00）以降に新規 `.ips` は生成されて
   いない — `observe` 関数の new-crash 判定（mtime >= launched_at）でも crash 無しと一致。
 
-**完了基準達成**: WA 復元状態で `examples/ios/repl` が frozen Simulator 上で 5/5 決定論的に
-正常終了（`hello 3` 捕捉・crash report 無し）。
+記録: WA 復元状態で `examples/ios/repl` が frozen Simulator 上で正常終了した（`hello 3` 捕捉・crash report 無し）。
+回数を重ねて落ちないことは、メモリの誤りが無いことの証明にはならない（heap の並びは変更のたびに動く）。
